@@ -226,7 +226,8 @@ struct Spotlight: View {
                         }
                         LinearGradient(
                             stops: [
-                                .init(color: .black.opacity(0.38), location: 0),
+                                .init(color: .black.opacity(login && !wide ? 0.72 : 0.38), location: 0),
+                                .init(color: .black.opacity(login && !wide ? 0.64 : 0.19), location: 0.15),
                                 .init(color: .clear, location: 0.3),
                                 .init(color: .black.opacity(0.08), location: 0.43),
                                 .init(color: .base.opacity(0.48), location: 0.62),
