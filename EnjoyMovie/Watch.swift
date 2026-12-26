@@ -41,6 +41,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     private var attempt: Task<Void, Never>?
     private var run = UUID()
     private var target = 0.0
+    private var recovering = false
     private var started = false
     private var finished = false
     private var searching = true
@@ -78,6 +79,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         busy = true
         let pos = app.profile.position(item)
         episode = resume ? previousEpisode : Int(pos.number("ep"))
+        recovering = resume
         target = resume ? previousTime : pos.number("time")
         let preferred = app.profile.value(item, "line") as? String ?? ""
         var params = ["q": String(item.name.prefix(60)), "year": item.year]
@@ -127,10 +129,11 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     }
     func select(_ index: Int) {
         guard film != nil, session != nil else { return }
-        let at = index == episode ? seconds : 0
+        let at = index == episode && !finished ? seconds : 0
         save()
         clear()
         tried = []
+        recovering = at > 0
         episode = index
         target = at
         choose()
@@ -178,8 +181,14 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                 while !Task.isCancelled {
                     if item.status == .failed { throw URLError(.cannotDecodeContentData) }
                     if item.status == .readyToPlay && !prepared {
-                        if target > 0 && (!item.duration.seconds.isFinite || target < item.duration.seconds - 10) {
-                            _ = await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                        let offset = playbackOffset(target, duration: item.duration.seconds, recovering: recovering)
+                        if offset > 0 {
+                            let time = CMTime(seconds: offset, preferredTimescale: 600)
+                            if recovering {
+                                _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+                            } else {
+                                _ = await player.seek(to: time)
+                            }
                             try Task.checkCancellation()
                         }
                         prepared = true
@@ -221,7 +230,8 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     func failed() {
         guard let active, let api = session?.api else { return }
         report(active, api: api, event: "fail")
-        target = seconds
+        if prepared { target = seconds }
+        recovering = true
         save()
         clear()
         choose()

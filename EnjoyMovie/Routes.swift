@@ -135,6 +135,14 @@ struct Issue: Hashable {
     }
 }
 
+// Only a newly opened title may treat the last few seconds as already watched.
+func playbackOffset(_ seconds: Double, duration: Double, recovering: Bool) -> Double {
+    guard seconds.isFinite, seconds > 0 else { return 0 }
+    guard duration.isFinite, duration > 0 else { return seconds }
+    if recovering { return min(seconds, max(0, duration - 0.25)) }
+    return seconds < duration - 10 ? seconds : 0
+}
+
 // One tick per half-second. Ignore pauses, interruptions and time spent in the background.
 struct PlaybackWait {
     private var ticks = 0

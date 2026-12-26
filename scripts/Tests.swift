@@ -55,6 +55,12 @@ import Foundation
         let second = failover.candidate(0, excluding: [primary.url], now: 100000)!
         precondition(primary.url != second.url && second.episode == 0)
         precondition(failover.candidate(0, excluding: [primary.url, second.url], now: 100000) == nil)
+        precondition(playbackOffset(116, duration: 120, recovering: false) == 0)
+        precondition(playbackOffset(116, duration: 120, recovering: true) == 116)
+        precondition(playbackOffset(3.936, duration: 12, recovering: true) == 3.936)
+        precondition(playbackOffset(122, duration: 120, recovering: true) == 119.75)
+        precondition(playbackOffset(24, duration: .nan, recovering: true) == 24)
+        precondition(playbackOffset(.nan, duration: 120, recovering: true) == 0)
         var wait = PlaybackWait()
         for _ in 1...15 { precondition(!wait.expired(waiting: true, alternative: true)) }
         precondition(!wait.expired(waiting: false, alternative: true))
