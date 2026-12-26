@@ -136,6 +136,21 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     private var recovering = false
     private var started = false
     private(set) var finished = false
+    // 0 disables the timer, -1 stops at the end of the current item.
+    private(set) var sleepMode = 0
+    @ObservationIgnored private var sleepTimer: Task<Void, Never>?
+    func setSleep(_ mode: Int) {
+        sleepTimer?.cancel()
+        sleepTimer = nil
+        sleepMode = mode
+        guard mode > 0 else { return }
+        sleepTimer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(mode * 60)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.player.pause()
+            self.sleepMode = 0
+        }
+    }
     private var searching = true
     private var film: Film?
     private weak var session: Session?
@@ -224,6 +239,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     func select(_ index: Int) {
         guard film != nil, session != nil else { return }
         if index == episode && !finished && active != nil { return }
+        if sleepMode == -1 && index != episode { setSleep(0) }
         let at = index == episode && !finished ? seconds : 0
         save()
         tried = []
@@ -375,8 +391,9 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         preview = nil
         clear(advance: ahead != nil)
         if let ready {
+            ready.defaultRate = player.defaultRate
+            ready.isMuted = player.isMuted
             player = ready
-            player.isMuted = false
             player.allowsExternalPlayback = true
         }
         let preparedItem = ahead ?? ready?.currentItem
@@ -425,7 +442,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                         }
                         prepared = true
                         if offset == 0 && !item.isPlaybackBufferEmpty && !item.loadedTimeRanges.isEmpty {
-                            player.playImmediately(atRate: 1)
+                            player.playImmediately(atRate: player.defaultRate)
                         } else {
                             player.play()
                         }
@@ -480,7 +497,9 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         guard let session, let film else { return }
         finished = true
         buffering = false
-        if let next, session.prefs.flag("autoplay") { select(next) } else { session.change(film, "pos", NSNull()) }
+        let stopHere = sleepMode == -1
+        if stopHere { setSleep(0) }
+        if !stopHere, let next, session.prefs.flag("autoplay") { select(next) } else { session.change(film, "pos", NSNull()) }
     }
     func save() {
         guard started, !finished, let film, let session, session.api != nil, let item = player.currentItem else {
@@ -511,6 +530,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         finished = false
     }
     func stop() {
+        setSleep(0)
         run = UUID()
         cancelVisible()
         checked.removeAll()
@@ -551,6 +571,7 @@ struct Watch: View {
     @State private var retry = 0
     @State private var expanded = false
     @State private var cinema = false
+    @State private var visible = true
     @State private var related = [Film]()
     @GestureState private var offset: CGFloat = 0
     @Binding var full: Bool
@@ -612,6 +633,10 @@ struct Watch: View {
     }
     var body: some View {
         GeometryReader { geo in
+            let hasBar = model.error.isEmpty && (!full || visible || model.paused || model.finished)
+            let reserve: CGFloat = hasBar ? 44 : 0
+            let inline = min(geo.size.width * 9 / 16, geo.size.height * 0.62)
+            let height = full ? geo.size.height - reserve : cinema ? geo.size.height * 0.674 - reserve : inline
             VStack(spacing: 0) {
                 ZStack {
                     PlayerSurface(player: model.player)
@@ -634,13 +659,13 @@ struct Watch: View {
                             }
                         }.padding(.horizontal, 46)
                     }
-                }.frame(
-                    height: full
-                        ? geo.size.height
-                        : cinema ? geo.size.height * 0.674 : min(geo.size.width * 9 / 16, geo.size.height * 0.62)
-                )
+                }.frame(height: max(1, height))
+                .padding(.bottom, reserve)
                 .overlay {
-                    if model.error.isEmpty { Transport(model: model, film: film, cinema: $cinema, full: $full) }
+                    if model.error.isEmpty {
+                        Transport(model: model, film: film, cinema: $cinema, full: $full,
+                            visible: $visible, hasBar: hasBar, landscape: geo.size.width > geo.size.height)
+                    }
                 }
                 .overlay(alignment: .topLeading) {
                     if !model.error.isEmpty {
