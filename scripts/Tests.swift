@@ -74,6 +74,8 @@ import Foundation
         precondition(playbackOffset(122, duration: 120, recovering: true) == 119.75)
         precondition(playbackOffset(24, duration: .nan, recovering: true) == 24)
         precondition(playbackOffset(.nan, duration: 120, recovering: true) == 0)
+        precondition(playbackClock(0, showHours: true) == "00:00:00")
+        precondition(playbackClock(3599.9, showHours: true) == "00:59:59")
         precondition(playbackClock(3599.9) == "59:59")
         precondition(playbackClock(3600.2) == "01:00:00")
         precondition(playbackClock(.infinity) == "00:00")

@@ -156,11 +156,11 @@ struct PlaybackWait {
     }
 }
 
-func playbackClock(_ seconds: Double) -> String {
-    guard seconds.isFinite, seconds > 0, seconds < Double(Int.max) else { return "00:00" }
+func playbackClock(_ seconds: Double, showHours: Bool = false) -> String {
+    guard seconds.isFinite, seconds > 0, seconds < Double(Int.max) else { return showHours ? "00:00:00" : "00:00" }
     let value = Int(seconds)
     let minutes = String(format: "%02d:%02d", value / 60 % 60, value % 60)
-    return value < 3600 ? minutes : String(format: "%02d:", value / 3600) + minutes
+    return !showHours && value < 3600 ? minutes : String(format: "%02d:", value / 3600) + minutes
 }
 
 func playbackTarget(_ fraction: Double, duration: Double) -> Double {

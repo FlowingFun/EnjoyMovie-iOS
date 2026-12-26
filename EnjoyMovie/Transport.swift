@@ -292,17 +292,22 @@ struct Transport: View {
         } label: {
             Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                 .frame(width: 45, height: 45).glassPanel()
-        }.accessibilityLabel("更多播放选项")
+        }.menuOrder(.fixed).accessibilityLabel("更多播放选项")
     }
     @ViewBuilder private func choice(_ title: String, _ selected: Bool) -> some View {
         if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
     }
     private var bottom: some View {
         HStack(spacing: 0) {
-            Text(playbackClock(preview ?? time))
-                .foregroundStyle(preview == nil ? Color.white : app.palette.light)
-            timeline.padding(.horizontal, 12).allowsHitTesting(duration > 0 && !model.busy)
-            Text(playbackClock(duration)).foregroundStyle(.white.opacity(0.7)).padding(.trailing, 4)
+            if duration > 0 && !model.busy {
+                // Keep the thumb under the finger when scrubbing across an hour.
+                Text(playbackClock(preview ?? time, showHours: duration >= 3600))
+                    .foregroundStyle(preview == nil ? Color.white : app.palette.light)
+                timeline.padding(.horizontal, 12)
+                Text(playbackClock(duration)).foregroundStyle(.white.opacity(0.7)).padding(.trailing, 4)
+            } else {
+                Spacer(minLength: 0)
+            }
             if full && landscape {
                 Button(action: toggleMute) {
                     Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
