@@ -17,11 +17,13 @@ struct Cinema: View {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             switch app.tab {
                             case 0:
-                                Spotlight(login: false, wide: wide || geo.size.height < 440)
-                                    .frame(
-                                        minHeight: max(
-                                            310, geo.size.height * (wide ? 0.74 : (geo.size.height < 610 ? 0.87 : 0.70))
-                                        ))
+                                Spotlight(
+                                    login: false, wide: wide || geo.size.height < 440, topInset: geo.safeAreaInsets.top
+                                )
+                                .frame(
+                                    minHeight: max(
+                                        310, geo.size.height * (wide ? 0.74 : (geo.size.height < 610 ? 0.87 : 0.70))
+                                    ))
                                 HomeRails()
                             case 5: Search(typing: $typing)
                             default: Shelf(title: tabs[app.tab]).id(app.tab)
@@ -29,7 +31,7 @@ struct Cinema: View {
                         }.overlay(alignment: .topTrailing) {
                             if !wide && app.tab != 5 { accountButton }
                         }.padding(.top, wide && app.tab != 0 ? 64 : 0).padding(.bottom, 95)
-                    }.id(app.tab).refreshable { await app.refresh() }
+                    }.id(app.tab).scrollClipDisabled(app.tab == 0).refreshable { await app.refresh() }
                         .scrollDismissesKeyboard(.interactively)
                     if wide || app.tab == 5 { accountButton }
                 }
@@ -82,7 +84,7 @@ struct Cinema: View {
             }
         }.padding(.horizontal, 5).frame(
             width: wide ? min(434, geoNavWidth(width)) : min(width * 0.96, max(306, min(396, width * 0.9))), height: 48
-        ).glassPanel()
+        ).background(Color.base.opacity(0.48), in: Capsule()).glassPanel()
     }
 }
 
@@ -92,6 +94,7 @@ struct Spotlight: View {
     @Environment(\.scenePhase) var phase
     let login: Bool
     let wide: Bool
+    let topInset: CGFloat
     @State private var index = 0
     @State private var paused = false
     private var film: Film { Film.features[index] }
@@ -148,21 +151,22 @@ struct Spotlight: View {
                     paused.toggle()
                 } label: {
                     Image(systemName: paused ? "play.fill" : "pause.fill").font(.caption2).frame(width: 30, height: 34)
+                        .foregroundStyle(.white.opacity(0.8))
                 }.accessibilityLabel(paused ? "继续轮播" : "暂停轮播")
             }.padding(.top, login || wide ? 10 : 0)
         }.padding(.horizontal, wide ? 36 : (login ? 27 : 19)).padding(.bottom, wide ? 20 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide || login ? .bottomLeading : .bottom)
             .background {
                 ZStack {
-                    Artwork(film: film, wide: true, large: true).padding(.bottom, login ? 0 : 56).id(index).transition(
+                    Artwork(film: film, wide: true, large: true).id(index).transition(
                         .opacity)
                     if wide { LinearGradient(colors: [Color.base, .clear], startPoint: .leading, endPoint: .trailing) }
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0.26), .init(color: .black.opacity(0.45), location: 0.62),
-                            .init(color: .base, location: 1),
+                            .init(color: .base, location: login ? 1 : 0.94),
                         ], startPoint: .top, endPoint: .bottom)
-                }.ignoresSafeArea(edges: .top).animation(reduce ? nil : .easeInOut(duration: 0.45), value: index)
+                }.padding(.top, -topInset).animation(reduce ? nil : .easeInOut(duration: 0.45), value: index)
             }
             .contentShape(Rectangle())
             .simultaneousGesture(

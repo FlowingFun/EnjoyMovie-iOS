@@ -58,23 +58,24 @@ struct Login: View {
                 Group {
                     if wide {
                         HStack(alignment: .bottom) {
-                            Spotlight(login: true, wide: true).frame(maxWidth: .infinity)
+                            Spotlight(login: true, wide: true, topInset: geo.safeAreaInsets.top + 24).frame(
+                                maxWidth: .infinity)
                             form.frame(maxWidth: 390).padding(.trailing, 30)
                         }.padding(.vertical, 24)
                     } else {
                         VStack(spacing: 20) {
-                            Spotlight(login: true, wide: false).frame(
+                            Spotlight(login: true, wide: false, topInset: geo.safeAreaInsets.top).frame(
                                 minHeight: max(233, geo.size.height - (configure ? 366 : 304)))
                             form.padding(.horizontal, geo.size.width * 0.07)
                         }.padding(.bottom, 14)
                     }
                 }.frame(minHeight: geo.size.height, alignment: .bottom)
-            }.scrollDismissesKeyboard(.interactively)
+            }.scrollClipDisabled().scrollDismissesKeyboard(.interactively)
                 .overlay(alignment: .topTrailing) {
                     Button {
                         configure.toggle()
                     } label: {
-                        Image(systemName: "gearshape").frame(width: 44, height: 44).glassPanel()
+                        Image(systemName: "gearshape").foregroundStyle(.white).frame(width: 44, height: 44).glassPanel()
                     }.padding().accessibilityLabel("服务器设置")
                 }
         }.onAppear {
