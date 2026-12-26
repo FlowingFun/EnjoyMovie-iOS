@@ -11,6 +11,25 @@ extension Dictionary where Key == String, Value == Any {
     func items(_ key: String) -> [Object] { self[key] as? [Object] ?? [] }
 }
 
+struct ResumePoint {
+    let seconds: Int
+    let duration: Int
+    init?(_ position: Object) {
+        let time = position.number("time")
+        let total = position.number("duration")
+        guard time.isFinite, time >= 1, time < Double(Int.max) else { return nil }
+        seconds = Int(time)
+        duration = total.isFinite && total > 0 && total < Double(Int.max) ? Int(total) : 0
+    }
+    var fraction: Double? {
+        duration > seconds ? Double(seconds) / Double(duration) : nil
+    }
+    var caption: String {
+        if duration > seconds { return "剩余 \((duration - seconds - 1) / 60 + 1) 分钟" }
+        return seconds < 60 ? "已看 \(seconds) 秒" : "已看 \(seconds / 60) 分钟"
+    }
+}
+
 struct TitleKey: Hashable {
     let name: String
     let year: String

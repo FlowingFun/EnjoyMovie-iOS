@@ -249,6 +249,29 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     }
 }
 
+private struct BufferingMark: View {
+    @Environment(Session.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var spinning = false
+
+    var body: some View {
+        BrandMark().frame(width: 26, height: 24).padding(.leading, 2)
+            .frame(width: 62, height: 62).glassPanel(32, interactive: false)
+            .overlay {
+                if !reduce {
+                    Circle().trim(from: 0, to: 0.32)
+                        .stroke(app.palette.gradient, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .padding(3).rotationEffect(.degrees(spinning ? 360 : 0))
+                        .onAppear {
+                            spinning = false
+                            withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { spinning = true }
+                        }
+                }
+            }
+            .accessibilityElement(children: .ignore).accessibilityLabel("加载中")
+    }
+}
+
 struct Watch: View {
     @Environment(Session.self) var app
     @Environment(\.scenePhase) var phase
@@ -342,8 +365,7 @@ struct Watch: View {
                     if model.busy || !model.error.isEmpty {
                         Artwork(film: film, wide: true, large: true, fit: true).overlay(.black.opacity(0.44))
                         if model.busy {
-                            ProgressView().controlSize(.large).tint(.white).frame(width: 66, height: 66)
-                                .glassPanel(34, interactive: false).accessibilityLabel("加载中")
+                            BufferingMark()
                         }
                     }
                     if !model.error.isEmpty {

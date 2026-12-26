@@ -165,12 +165,13 @@ struct Settings: View {
                 HStack {
                     Text(app.palette.name).font(.system(size: 24, weight: .medium, design: .serif))
                     Spacer()
-                    Image(systemName: "play.fill").frame(width: 49, height: 32).foregroundStyle(.black)
-                        .background(app.palette.gradient, in: Capsule()).accessibilityHidden(true)
+                    BrandMark().frame(width: 29, height: 27).padding(.leading, 2)
+                        .frame(width: 54, height: 54).glassPanel(27, interactive: false)
+                        .accessibilityHidden(true)
                 }
-                .padding(18).frame(height: 94)
+                .padding(18).frame(height: screen < 760 ? 94 : 116)
                 .background {
-                    Artwork(film: app.palette.art).overlay(
+                    Artwork(film: app.palette.art, large: true).overlay(
                         LinearGradient(
                             colors: [Color.black.opacity(0.8), app.palette.accent.opacity(0.31)], startPoint: .leading,
                             endPoint: .trailing))
@@ -183,7 +184,7 @@ struct Settings: View {
                         draft["theme"] = palette.id
                     } label: {
                         swatch(palette, height: min(54, max(44, screen * 0.059)))
-                    }
+                    }.accessibilityAddTraits(app.palette.id == palette.id ? .isSelected : [])
                 }
             }
         } else if tab == 1 {

@@ -2,6 +2,14 @@ import Foundation
 
 @main struct Tests {
     static func main() throws {
+        precondition(ResumePoint([:]) == nil)
+        precondition(ResumePoint(["time": -4]) == nil)
+        precondition(ResumePoint(["time": Double.infinity]) == nil)
+        precondition(ResumePoint(["time": 45])?.caption == "已看 45 秒")
+        precondition(ResumePoint(["time": 60, "duration": 60])?.fraction == nil)
+        precondition(ResumePoint(["time": 30, "duration": 120])?.fraction == 0.25)
+        precondition(ResumePoint(["time": 61, "duration": 122])?.caption == "剩余 2 分钟")
+        precondition(ResumePoint(["time": 61, "duration": 121])?.caption == "剩余 1 分钟")
         let film = Film(["name": "测试剧", "year": 2024, "kind": "剧集"])
         let data = Data(
             #"'use strict';const initial={"viewer":{"id":1},"prefs":{"theme":"ember"},"now":1700000000000,"rows":[],"picks":[],"top":[]};"#

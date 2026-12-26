@@ -260,13 +260,22 @@ struct PosterGrid: View {
     var collection = false
     var skip = 0
     var body: some View {
-        LazyVGrid(
-            columns: Array(
-                repeating: GridItem(.flexible(), spacing: 11),
-                count: collection ? max(2, Int(width / 181)) : max(3, Int(width / 137))), spacing: 22
-        ) {
-            ForEach(films.dropFirst(skip)) { Tile(film: $0, metadata: true) }
-        }
+        // A lazy row has a constant-time identity even in very large libraries.
+        // Only visible rows enumerate their film IDs and build poster views.
+        let columns = collection ? max(2, Int(width / 181)) : max(3, Int(width / 137))
+        let count = max(0, films.count - skip)
+        let cell = max(1, (width * 0.9 - CGFloat(columns - 1) * 11) / CGFloat(columns))
+        LazyVStack(alignment: .leading, spacing: 22) {
+            ForEach(0..<((count + columns - 1) / columns), id: \.self) { row in
+                let start = skip + row * columns
+                let end = min(start + columns, films.count)
+                HStack(alignment: .top, spacing: 11) {
+                    ForEach(films[start..<end]) { film in
+                        Tile(film: film, metadata: true).frame(width: cell)
+                    }
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -415,7 +424,7 @@ struct Search: View {
                 field
             }
         }.padding(.horizontal, width * 0.05).onChange(of: focus) { _, v in typing = v }
-            .onChange(of: app.tab) { _, value in if value != 5 { focus = false } }
+            .onChange(of: typing) { _, value in if !value { focus = false } }
             .onDisappear { typing = false }
             .task(id: "\(retry):\(term)") {
                 results = []

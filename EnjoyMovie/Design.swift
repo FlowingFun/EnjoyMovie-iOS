@@ -101,6 +101,7 @@ private struct CinemaGlass: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if opaque {
             content.background(Color(rgb: 0x26262c), in: shape)
+                .overlay(shape.strokeBorder(.white.opacity(0.16), lineWidth: 0.8).allowsHitTesting(false))
         } else {
             Group {
                 if #available(iOS 26.0, *) {
@@ -199,7 +200,9 @@ struct Artwork: View {
                 startPoint: .topLeading, endPoint: .bottomTrailing)
         ).overlay {
             if fit { Color.black }
-            if let image {
+            if let image, !fit && focalY == 0.5 {
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
+            } else if let image {
                 GeometryReader { geometry in
                     let rect = geometry.size
                     let sx = rect.width / max(1, image.size.width)
@@ -250,6 +253,33 @@ struct Avatar: View {
     }
 }
 
+private struct PlayLabel: View {
+    let resume: ResumePoint?
+    var body: some View {
+        HStack(spacing: 9) {
+            if let resume {
+                ZStack {
+                    if let fraction = resume.fraction {
+                        Circle().stroke(Color.ink.opacity(0.18), lineWidth: 2)
+                        Circle().trim(from: 0, to: CGFloat(fraction))
+                            .stroke(Color.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    Image(systemName: "play.fill").font(.system(size: 11)).offset(x: 1)
+                }.frame(width: 24, height: 24).accessibilityHidden(true)
+                VStack(spacing: 1) {
+                    Text("继续播放").font(.system(size: 15, weight: .semibold))
+                    Text(resume.caption).font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.ink.opacity(0.76)).monospacedDigit()
+                }.lineLimit(1).minimumScaleFactor(0.8)
+            } else {
+                Image(systemName: "play.fill").font(.system(size: 16)).accessibilityHidden(true)
+                Text("立即播放").font(.system(size: 16, weight: .semibold))
+            }
+        }.frame(maxWidth: .infinity, minHeight: 50).pearl()
+    }
+}
+
 struct MovieActions: View {
     @Environment(Session.self) var app
     let film: Film
@@ -263,16 +293,12 @@ struct MovieActions: View {
                 } label: {
                     Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 20, weight: .medium))
                         .foregroundStyle(saved ? app.palette.light : .white).frame(width: 50, height: 50).glassPanel()
-                        .symbolEffect(.bounce, value: saved)
+                        .sensoryFeedback(.selection, trigger: saved)
                 }.accessibilityLabel(saved ? "取消收藏" : "收藏")
                 Button {
                     app.playing = film
                 } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: "play.fill").font(.system(size: 16))
-                        Text(app.profile.position(film).isEmpty ? "立即播放" : "继续播放")
-                            .font(.system(size: 16, weight: .semibold))
-                    }.frame(maxWidth: .infinity, minHeight: 50).pearl()
+                    PlayLabel(resume: ResumePoint(app.profile.position(film)))
                 }
                 if showInfo {
                     Button {
