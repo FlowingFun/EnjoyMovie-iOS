@@ -18,7 +18,7 @@ SwiftUI 原生客户端，支持 iOS 17 及以上版本的 iPhone 和 iPad。使
 使用 Xcode 26 打开 `EnjoyMovie.xcodeproj`，选择 EnjoyMovie 和目标设备。真机调试需设置开发团队和可用的 Bundle ID。也可在 Mac 的项目根目录运行以下命令生成无签名包。
 
 ```sh
-scripts/build-ipa.sh 1.4.5 1
+scripts/build-ipa.sh 1.4.6 1
 ```
 
 输出为 `build/EnjoyMovie.ipa`。可选环境变量 `ENJOYMOVIE_API_BASE_URL` 会把地址写入包内，仅适合个人本地构建。GitHub Actions 的 iOS 工作流会将未签名 IPA 作为构建产物保留 14 天。下载后须使用自己的签名安装。

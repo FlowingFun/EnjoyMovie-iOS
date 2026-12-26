@@ -545,6 +545,8 @@ struct FilmInfo: View {
             }
             .padding(.top, 17).padding(.leading, width * 0.05).accessibilityLabel("返回")
         }.task(id: film.id) {
+            await app.primer.prepare(film, session: app)
+        }.task(id: film.id) {
             extra = (try? await app.api?.object("details", query: ["name": film.name, "year": film.year])) ?? [:]
         }
     }

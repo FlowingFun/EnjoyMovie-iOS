@@ -37,6 +37,16 @@ import Foundation
         row["src"] = "test"
         routes.add([row, row], film: film, now: 100000, preferred: "")
         precondition(routes.episodes == [0, 2] && routes.groups[2]?.count == 1)
+        let queued = routes.groups[2]!.first!
+        precondition(queued.matchesPrepared(queued, now: 100000))
+        precondition(!queued.matchesPrepared(routes.groups[0]!.first!, now: 100000))
+        func replacement(_ episode: Int, _ health: Object) -> Stream {
+            Stream(source: queued.source, episode: episode, label: queued.label, url: queued.url,
+                preference: queued.preference, health: health)
+        }
+        precondition(!queued.matchesPrepared(replacement(0, [:]), now: 100000))
+        precondition(!queued.matchesPrepared(replacement(2, ["timeline": "updated"]), now: 100000))
+        precondition(!queued.matchesPrepared(replacement(2, ["review": "ads"]), now: 100000))
         row["year"] = 2023
         row["eps"] = [["第02集", "https://example.invalid/2.m3u8"]]
         routes.add([row], film: film, now: 100000, preferred: "")

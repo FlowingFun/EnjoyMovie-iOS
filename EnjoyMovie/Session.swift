@@ -26,7 +26,10 @@ import SwiftUI
     var previewTheme: String?
     var theme = UserDefaults.standard.string(forKey: "theme") ?? "ember"
     var playing: Film?
-    var details: Film?
+    @ObservationIgnored let primer = PlaybackPrimer()
+    var details: Film? {
+        didSet { if oldValue?.id != details?.id { primer.discard() } }
+    }
     var settings = false
     var message = ""
     var previousTab = 0
@@ -163,6 +166,7 @@ import SwiftUI
         discovery = nil
         previewTheme = nil
         self.api = nil
+        primer.discard()
         found.removeAll()
         queueURL = nil
         sending = false

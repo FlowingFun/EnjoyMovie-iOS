@@ -8,6 +8,10 @@ struct Stream: Identifiable {
     let url: URL
     let preference: String
     let health: Object
+    func matchesPrepared(_ other: Stream, now: Double) -> Bool {
+        episode == other.episode && source == other.source && url == other.url
+            && health.text("timeline") == other.health.text("timeline") && eligible(now) && other.eligible(now)
+    }
     var sampled: Bool { source == "cz" || source == "tvbox" }
     func eligible(_ now: Double) -> Bool {
         if health.text("review") == "ads" { return false }

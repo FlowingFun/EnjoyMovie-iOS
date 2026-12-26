@@ -134,8 +134,8 @@ struct Service {
         if data.isEmpty { return [:] }
         return try JSONSerialization.jsonObject(with: data) as? Object ?? [:]
     }
-    func list(_ path: String) async throws -> [Object] {
-        let data = try await fetch(path)
+    func list(_ path: String, query: [String: String] = [:]) async throws -> [Object] {
+        let data = try await fetch(path, query: query)
         return try JSONSerialization.jsonObject(with: data) as? [Object] ?? []
     }
     func expandedCatalog(_ original: Catalog) async throws -> Catalog {
