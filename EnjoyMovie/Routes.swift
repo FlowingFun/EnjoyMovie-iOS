@@ -13,6 +13,11 @@ struct Stream: Identifiable {
         if health.text("review") == "ads" { return false }
         let verified =
             health.number("ok") == 1 && health.number("checked") > now - 28800 && health.number("inserts") == 0
+        if source == "wsy" {
+            let ttl = health.text("review") == "domestic" ? 43200.0 : 1800.0
+            return health.number("ok") == 1 && health.number("checked") > now - ttl
+                && health.number("failed") <= max(health.number("played"), now - 3600)
+        }
         if sampled {
             return verified && !health.text("timeline").isEmpty && !health.text("audio").isEmpty
                 && health.text("subtitles") == "zh" && health.number("width") >= 1280 && health.number("height") >= 520
@@ -22,6 +27,7 @@ struct Stream: Identifiable {
     func score(_ now: Double) -> Int {
         let played = health.number("played")
         if health.number("failed") > max(played, now - 3600) { return -250 }
+        if source == "wsy" && eligible(now) { return 350 }
         let fresh = health.number("checked") > now - 28800
         let works = fresh && health.number("ok") == 1
         if fresh && !works && played < health.number("checked") { return -90 }
@@ -40,6 +46,9 @@ struct Routes {
     private(set) var groups: [Int: [Stream]] = [:]
     private var issueSlots = [Issue: Int]()
     private(set) var issues = [Int: Issue]()
+    func candidate(_ episode: Int, excluding tried: Set<URL>, now: Double) -> Stream? {
+        groups[episode]?.first { !tried.contains($0.url) && $0.eligible(now) }
+    }
     var episodes: [Int] {
         groups.keys.sorted { a, b in
             guard let lhs = issues[a], let rhs = issues[b] else { return a < b }
@@ -123,5 +132,14 @@ struct Issue: Hashable {
         let digits = text.drop(while: { !$0.isNumber }).prefix(8).prefix(while: \.isNumber)
         number = Int(digits) ?? 0
         part = ["上", "中", "下"].firstIndex { text.contains($0) } ?? -1
+    }
+}
+
+// One tick per half-second. Ignore pauses, interruptions and time spent in the background.
+struct PlaybackWait {
+    private var ticks = 0
+    mutating func expired(waiting: Bool, alternative: Bool) -> Bool {
+        ticks = waiting ? ticks + 1 : 0
+        return ticks >= (alternative ? 16 : 32)
     }
 }

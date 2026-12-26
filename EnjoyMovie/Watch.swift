@@ -51,12 +51,10 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         guard film?.series == true else { return nil }
         return routes.episodes.first { $0 > episode }
     }
-    var visibleLines: [Stream] {
-        var shown = Array(choices.prefix(3))
-        if let active, !shown.contains(where: { $0.id == active.id }), !shown.isEmpty {
-            shown[shown.count - 1] = active
-        }
-        return shown
+    private var watchdog: Task<Void, Never>?
+    private var prepared = false
+    private var candidate: Stream? {
+        routes.candidate(episode, excluding: tried, now: Date().timeIntervalSince1970)
     }
     var seconds: Double {
         let t = player.currentTime().seconds
@@ -64,6 +62,9 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     }
     func load(_ item: Film, app: Session, retry: Bool) async {
         guard let api = app.api else { return }
+        let resume = retry && film?.id == item.id
+        let previousEpisode = episode
+        let previousTime = seconds
         stop()
         let owner = UUID()
         run = owner
@@ -76,8 +77,8 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         error = ""
         busy = true
         let pos = app.profile.position(item)
-        episode = Int(pos.number("ep"))
-        target = pos.number("time")
+        episode = resume ? previousEpisode : Int(pos.number("ep"))
+        target = resume ? previousTime : pos.number("time")
         let preferred = app.profile.value(item, "line") as? String ?? ""
         var params = ["q": String(item.name.prefix(60)), "year": item.year]
         if retry {
@@ -86,11 +87,9 @@ private func verifyPlaylist(_ stream: Stream) async throws {
             routes.add(
                 app.cachedRoutes(item), film: item, now: Date().timeIntervalSince1970,
                 preferred: preferred, aliases: app.catalog.aliases)
-            if !choices.isEmpty {
-                searching = false
-                choose()
-                return
-            }
+            // Start from memory without waiting for slower providers. Keep merging
+            // the remaining options for this title until the search completes.
+            if candidate != nil { choose() }
         }
         do {
             try await api.search(params) { batch in
@@ -104,12 +103,12 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                 }
             }
         } catch Failure.expired { app.handle(Failure.expired, api) } catch {
-            if !Task.isCancelled && active == nil { self.error = "暂时无法获取线路" }
+            if Task.isCancelled || run != owner { return }
         }
         guard run == owner, !Task.isCancelled else { return }
         searching = false
         if active == nil {
-            if choices.isEmpty, let first = routes.episodes.first {
+            if !resume, choices.isEmpty, tried.isEmpty, let first = routes.episodes.first {
                 episode = first
                 target = 0
             }
@@ -117,26 +116,41 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         }
     }
     func choose() {
-        if let stream = choices.first(where: { !tried.contains($0.url) }) {
+        if let stream = candidate {
             start(stream)
         } else if !searching {
             busy = false
-            if error.isEmpty { error = "暂无可播放线路" }
+            error = "影片暂时无法播放"
+        } else {
+            busy = true
         }
     }
-    func select(_ index: Int, line: Stream? = nil) {
-        guard let film, let session else { return }
+    func select(_ index: Int) {
+        guard film != nil, session != nil else { return }
         let at = index == episode ? seconds : 0
         save()
         clear()
         tried = []
         episode = index
         target = at
-        if let line {
-            session.change(film, "line", line.preference)
-            start(line)
-        } else {
-            choose()
+        choose()
+    }
+    // Independent from the loading task, so a stalled playlist check or initial
+    // seek is covered too. Only the current attempt may advance the queue.
+    private func monitor() {
+        watchdog = Task { [weak self] in
+            var wait = PlaybackWait()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self, active != nil, !finished else { return }
+                let waiting =
+                    UIApplication.shared.applicationState == .active
+                    && (!prepared || player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+                if wait.expired(waiting: waiting, alternative: waiting && candidate != nil) {
+                    failed()
+                    return
+                }
+            }
         }
     }
     private func start(_ stream: Stream) {
@@ -146,6 +160,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         tried.insert(stream.url)
         busy = true
         error = ""
+        monitor()
         attempt = Task { [weak self] in
             do {
                 try await verifyPlaylist(stream)
@@ -159,21 +174,18 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                 let subtitles = AVPlayerMediaSelectionCriteria(
                     preferredLanguages: ["zh-Hans", "zh-Hant", "zh"], preferredMediaCharacteristics: nil)
                 player.setMediaSelectionCriteria(subtitles, forMediaCharacteristic: .legible)
-                var waiting = 0
                 var lastSave = Date()
-                var prepared = false
                 while !Task.isCancelled {
                     if item.status == .failed { throw URLError(.cannotDecodeContentData) }
                     if item.status == .readyToPlay && !prepared {
-                        prepared = true
                         if target > 0 && (!item.duration.seconds.isFinite || target < item.duration.seconds - 10) {
                             _ = await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
                             try Task.checkCancellation()
                         }
+                        prepared = true
                         player.play()
                     }
                     if player.timeControlStatus == .playing {
-                        waiting = 0
                         busy = false
                         if !started {
                             started = true
@@ -188,11 +200,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                             save()
                             lastSave = Date()
                         }
-                    } else if !finished && (!prepared || player.timeControlStatus == .waitingToPlayAtSpecifiedRate) {
-                        waiting += 1
-                        if waiting > 32 { throw URLError(.timedOut) }
-                    } else {
-                        waiting = 0
+                    } else if prepared && player.timeControlStatus == .paused {
                         busy = false
                     }
                     try await Task.sleep(for: .milliseconds(500))
@@ -214,6 +222,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         guard let active, let api = session?.api else { return }
         report(active, api: api, event: "fail")
         target = seconds
+        save()
         clear()
         choose()
     }
@@ -234,6 +243,9 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         session.change(film, "pos", value)
     }
     private func clear() {
+        watchdog?.cancel()
+        watchdog = nil
+        prepared = false
         attempt?.cancel()
         attempt = nil
         player.pause()
@@ -325,22 +337,6 @@ struct Watch: View {
             }
         }.padding(.top, 13)
     }
-    private var lines: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "waveform").foregroundStyle(app.palette.light)
-            Text("播放线路").font(.system(size: 14, weight: .medium)).fixedSize()
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(Array(model.visibleLines.enumerated()), id: \.element.id) { i, stream in
-                        Button("线路" + ["一", "二", "三"][i]) { model.select(model.episode, line: stream) }
-                            .frame(width: 68, height: 40).chip(stream.id == model.active?.id ? app.palette.light : nil)
-                    }
-                }
-            }
-        }.padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8).glassPanel(
-            28, interactive: false, tint: app.palette.accent.opacity(0.09)
-        ).padding(.top, 18)
-    }
     private var info: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -350,7 +346,6 @@ struct Watch: View {
                     if model.routes.episodes.count > 1 || film.series {
                         Episodes(model: model, series: film.series)
                     }
-                    if !model.visibleLines.isEmpty { lines }
                 }.padding(20).padding(.bottom, 10)
                 Rail(title: "更多推荐", items: app.catalog.related(film))
             }.padding(.bottom, 100)
@@ -373,7 +368,7 @@ struct Watch: View {
                             Button {
                                 retry += 1
                             } label: {
-                                Label("重新查找线路", systemImage: "arrow.clockwise").font(.system(size: 14, weight: .medium))
+                                Label("重新播放", systemImage: "arrow.clockwise").font(.system(size: 14, weight: .medium))
                                     .padding(.horizontal, 18).frame(height: 44).glassPanel()
                             }
                         }.padding(.horizontal, 46)

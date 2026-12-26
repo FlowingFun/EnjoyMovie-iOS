@@ -45,6 +45,21 @@ import Foundation
         row["health"] = ["0": ["review": "ads"]]
         routes.add([row], film: film, now: 100000, preferred: "")
         precondition(routes.groups[1] == nil)
+        var failover = Routes()
+        row["health"] = nil
+        row["eps"] = [["第01集", "https://example.invalid/start.m3u8"]]
+        var backup = row
+        backup["eps"] = [["第01集", "https://example.invalid/backup.m3u8"]]
+        failover.add([row, row, backup], film: film, now: 100000, preferred: "")
+        let primary = failover.candidate(0, excluding: [], now: 100000)!
+        let second = failover.candidate(0, excluding: [primary.url], now: 100000)!
+        precondition(primary.url != second.url && second.episode == 0)
+        precondition(failover.candidate(0, excluding: [primary.url, second.url], now: 100000) == nil)
+        var wait = PlaybackWait()
+        for _ in 1...15 { precondition(!wait.expired(waiting: true, alternative: true)) }
+        precondition(!wait.expired(waiting: false, alternative: true))
+        for _ in 1...15 { precondition(!wait.expired(waiting: true, alternative: true)) }
+        precondition(wait.expired(waiting: true, alternative: true))
         var variety = Routes()
         let show = Film(["name": "节目", "kind": "综艺", "year": "2025"])
         var first = show.data
