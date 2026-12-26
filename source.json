@@ -1,0 +1,36 @@
+{
+  "name": "Enjoy Movie",
+  "identifier": "com.flowingfun.enjoymovie.source",
+  "iconURL": "https://raw.githubusercontent.com/FlowingFun/EnjoyMovie-iOS/baristore/icon.png",
+  "tintColor": "FF693D",
+  "apps": [
+    {
+      "name": "Enjoy Movie",
+      "bundleIdentifier": "app.enjoymovie.ios",
+      "developerName": "FlowingFun",
+      "subtitle": "私人影院",
+      "localizedDescription": "Enjoy Movie 原生 iOS 客户端，首次使用需填写自己的 HTTPS 服务器地址。",
+      "iconURL": "https://raw.githubusercontent.com/FlowingFun/EnjoyMovie-iOS/baristore/icon.png",
+      "tintColor": "FF693D",
+      "category": "entertainment",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "10",
+          "date": "2026-12-26",
+          "localizedDescription": "原生影院、影片搜索、收藏与观看进度，支持 iOS 26 Liquid Glass。",
+          "downloadURL": "https://raw.githubusercontent.com/FlowingFun/EnjoyMovie-iOS/baristore/EnjoyMovie-1.0.0-10.ipa",
+          "size": 595963,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "version": "1.0.0",
+      "versionDate": "2026-12-26",
+      "versionDescription": "原生影院、影片搜索、收藏与观看进度，支持 iOS 26 Liquid Glass。",
+      "downloadURL": "https://raw.githubusercontent.com/FlowingFun/EnjoyMovie-iOS/baristore/EnjoyMovie-1.0.0-10.ipa",
+      "size": 595963
+    }
+  ],
+  "news": [],
+  "sourceURL": "https://raw.githubusercontent.com/FlowingFun/EnjoyMovie-iOS/baristore/source.json"
+}
