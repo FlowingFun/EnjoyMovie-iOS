@@ -1,0 +1,223 @@
+import Foundation
+
+typealias Object = [String: Any]
+
+extension Dictionary where Key == String, Value == Any {
+    func text(_ key: String) -> String {
+        self[key] as? String ?? (self[key] as? NSNumber)?.stringValue ?? ""
+    }
+    func flag(_ key: String) -> Bool { self[key] as? Bool ?? false }
+    func number(_ key: String) -> Double { (self[key] as? NSNumber)?.doubleValue ?? 0 }
+    func items(_ key: String) -> [Object] { self[key] as? [Object] ?? [] }
+}
+
+struct TitleKey: Hashable {
+    let name: String
+    let year: String
+}
+
+struct Film: Identifiable {
+    let id: TitleKey
+    var data: Object
+    var name: String { id.name }
+    var year: String { id.year }
+    var kind: String { data.text("kind") }
+    var series: Bool { kind.contains("剧") && !kind.contains("片") }
+    var genre: String { data.text("genre") }
+    var routeKey: TitleKey {
+        TitleKey(name: name.lowercased().filter { !$0.isWhitespace && !$0.isPunctuation }, year: year)
+    }
+    init(_ row: Object) {
+        var year = row.text("year").trimmingCharacters(in: .whitespaces)
+        if year.range(of: #"^\d{4}\s*[-–—~至]"#, options: .regularExpression) != nil { year = String(year.prefix(4)) }
+        id = TitleKey(name: row.text("name"), year: year)
+        data = (row["meta"] as? Object ?? [:]).merging(row) { _, b in b }
+    }
+    var pictures: [String] {
+        ((data["covers"] as? [String] ?? []) + [data.text("pic"), data.text("alternate")]).filter { !$0.isEmpty }
+    }
+    var backdrop: String {
+        let path = data.text("backdrop")
+        if path.isEmpty || path.hasPrefix("art/") || path.hasPrefix("https://") { return path }
+        return "https://image.tmdb.org/t/p/w780/" + path
+    }
+    var card: Object { ["kind": kind, "pic": String(data.text("pic").prefix(512))] }
+
+    static let classics: [Film] = {
+        let names = "星际穿越 沙丘2 盗梦空间 蝙蝠侠：黑暗骑士 奥本海默 楚门的世界 千与千寻 寄生虫 肖申克的救赎 机器人总动员 绝命毒师 权力的游戏 怪奇物语 老友记 风骚律师 最后生还者 黑镜"
+            .components(separatedBy: " ")
+        let years = "2014 2024 2010 2008 2023 1998 2001 2019 1994 2008 2008 2011 2016 1994 2015 2023 2011".components(
+            separatedBy: " ")
+        let art = [1, 3, 2, 21, 22]
+        let english = ["INTERSTELLAR", "DUNE · PART TWO", "INCEPTION", "THE DARK KNIGHT", "OPPENHEIMER"]
+        let genres = ["科幻 · 冒险", "科幻 · 冒险", "科幻 · 悬疑", "动作 · 犯罪", "剧情 · 传记"]
+        let times = ["2 小时 49 分", "2 小时 46 分", "2 小时 28 分", "2 小时 32 分", "3 小时"]
+        return names.indices.map { i in
+            var row: Object = [
+                "name": names[i], "year": years[i], "kind": i < 10 ? "电影" : "剧集", "pic": "art/\(i+4).webp?v=1",
+            ]
+            if i < 5 {
+                row["backdrop"] = "art/\(art[i]).webp?v=1"
+                row["english"] = english[i]
+                row["genre"] = genres[i]
+                row["duration"] = times[i]
+            }
+            if i >= 10 { row["country"] = "欧美" }
+            return Film(row)
+        }
+    }()
+    static let features = [1, 0, 3, 4, 2].map { classics[$0] }
+}
+
+struct Snapshot {
+    let catalog: Catalog
+    let viewer: Object
+    let prefs: Object
+    let rows: [[Any]]
+    let now: Int
+    init(_ data: Data) throws {
+        let header = Data("'use strict';const initial=".utf8)
+        guard data.starts(with: header), let end = data.lastIndex(of: 125),
+            end > header.count,
+            let json = try JSONSerialization.jsonObject(with: data[header.count...end]) as? Object,
+            let user = json["viewer"] as? Object, user["id"] is Int,
+            let options = json["prefs"] as? Object, let clock = json["now"] as? Int,
+            let profile = json["rows"] as? [[Any]]
+        else { throw URLError(.cannotParseResponse) }
+        viewer = user
+        prefs = options
+        now = clock
+        rows = profile
+        catalog = Catalog(json)
+    }
+}
+
+struct Catalog {
+    var aliases = [TitleKey: String]()
+    var picks: [Film]
+    var top: [Film]
+    private(set) var all = [Film]()
+    private var index = [TitleKey: Int]()
+    init(_ data: Object = [:]) {
+        for row in data["ids"] as? [[Any]] ?? [] where row.count == 3 {
+            let key = Film(["name": row[0], "year": row[1]]).routeKey
+            aliases[key] = String(describing: row[2])
+        }
+        picks = data.items("picks").map(Film.init)
+        top = data.items("top").map(Film.init)
+        add(Film.classics + top + picks)
+    }
+    mutating func add(_ list: [Film]) {
+        for film in list where !film.name.isEmpty {
+            if let i = index[film.id] {
+                var current = all[i]
+                let covers = current.pictures + film.pictures
+                current.data.merge(film.data) { old, _ in old }
+                current.data["covers"] = covers
+                all[i] = current
+            } else {
+                index[film.id] = all.count
+                all.append(film)
+            }
+        }
+    }
+    func lookup(_ film: Film) -> Film { index[film.id].map { all[$0] } ?? film }
+    func suggested(_ seeds: [Film], kind: String? = nil) -> [Film] {
+        let seen = Set(seeds.map(\.id))
+        var weights: [String: Int] = [:]
+        func tags(_ film: Film) -> [String] {
+            [film.kind]
+                + film.genre.components(separatedBy: CharacterSet(charactersIn: " ·,，/、")).filter { !$0.isEmpty }
+        }
+        for seed in seeds.prefix(30) {
+            for tag in tags(lookup(seed)) { weights[tag, default: 0] += 1 }
+        }
+        let pool = picks.filter { !seen.contains($0.id) && (kind == nil ? !$0.backdrop.isEmpty : $0.kind == kind) }
+        let ranked = pool.map { film in
+            (film, tags(film).reduce(0) { $0 + (weights[$1] ?? 0) })
+        }.sorted { a, b in
+            if a.1 != b.1 { return a.1 > b.1 }
+            let first = a.0.data.number("rating")
+            let second = b.0.data.number("rating")
+            return first == second ? a.0.data.number("votes") > b.0.data.number("votes") : first > second
+        }
+        return ranked.prefix(12).map { $0.0 }
+    }
+}
+
+struct Profile {
+    struct Field: Hashable {
+        let id: TitleKey
+        let name: String
+    }
+    private var rows = [Field: [Any]]()
+    private(set) var pending = [Field: [Any]]()
+    private(set) var favorites = [Film]()
+    private(set) var recent = [Film]()
+    private var clock = 0
+    var unsent: [[Any]] { Array(pending.values) }
+    init(_ server: [[Any]] = [], local: [[Any]] = []) {
+        merge(server)
+        merge(local, queue: true)
+    }
+    private func key(_ row: [Any]) -> Field? {
+        guard row.count == 5, let name = row[0] as? String, let year = row[1] as? String,
+            let field = row[2] as? String
+        else { return nil }
+        return Field(id: TitleKey(name: name, year: year), name: field)
+    }
+    mutating func merge(_ changes: [[Any]], queue: Bool = false) {
+        var dirty = false
+        for row in changes {
+            guard let k = key(row), let stamp = row[4] as? Int, stamp > (rows[k]?[4] as? Int ?? 0) else { continue }
+            clock = max(clock, stamp)
+            rows[k] = row
+            pending[k] = queue ? row : nil
+            dirty = dirty || ["fav", "recent"].contains(k.name)
+        }
+        if dirty {
+            favorites = list("fav")
+            recent = list("recent")
+        }
+    }
+    private func list(_ name: String) -> [Film] {
+        rows.filter { $0.key.name == name && $0.value[3] is Object }
+            .sorted { ($0.value[4] as? Int ?? 0) > ($1.value[4] as? Int ?? 0) }.map { k, row in
+                var card = row[3] as? Object ?? [:]
+                card["name"] = k.id.name
+                card["year"] = k.id.year
+                return Film(card)
+            }
+    }
+    func value(_ film: Film, _ field: String) -> Any? {
+        rows[Field(id: film.id, name: field)]?[3]
+            ?? rows[Field(id: TitleKey(name: film.name, year: ""), name: field)]?[3]
+    }
+    func stamp(_ film: Film, _ field: String) -> Int { rows[Field(id: film.id, name: field)]?[4] as? Int ?? 0 }
+    func saved(_ film: Film) -> Bool { rows[Field(id: film.id, name: "fav")]?[3] is Object }
+    func position(_ film: Film) -> Object { value(film, "pos") as? Object ?? [:] }
+    mutating func set(_ film: Film, _ field: String, _ value: Any, _ now: Int) {
+        var row: [Any] = [film.name, film.year, field, value, max(now, clock + 1)]
+        if let card = value as? Object, ["fav", "recent"].contains(field),
+            (try? JSONSerialization.data(withJSONObject: [row]).count) ?? 0 > 2000
+        {
+            row[3] = ["kind": card.text("kind"), "pic": ""]
+        }
+        merge([row], queue: true)
+    }
+    mutating func removeHistory(_ film: Film?, now: Int) {
+        let changes: [[Any]] = rows.compactMap { k, row in
+            guard ["pos", "recent"].contains(k.name), !(row[3] is NSNull) else { return nil }
+            if let film, k.id != film.id {
+                guard k.name == "pos", k.id.name == film.name, k.id.year.isEmpty,
+                    rows[Field(id: film.id, name: "pos")] == nil
+                else { return nil }
+            }
+            return [k.id.name, k.id.year, k.name, NSNull(), max(now, clock + 1)]
+        }
+        merge(changes, queue: true)
+    }
+    mutating func confirm(_ sent: [Any]) {
+        if let k = key(sent), pending[k]?[4] as? Int == sent[4] as? Int { pending[k] = nil }
+    }
+}
