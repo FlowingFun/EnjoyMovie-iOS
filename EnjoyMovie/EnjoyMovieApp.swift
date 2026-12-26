@@ -2,6 +2,7 @@ import SwiftUI
 
 @main struct EnjoyMovieApp: App {
     @State private var app = Session()
+    @State private var contact = GlassContact(target: nil, action: nil)
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
@@ -25,6 +26,8 @@ import SwiftUI
                     Cinema()
                 }
             }
+            .background { GlassContactReader(contact: contact) }
+            .buttonStyle(LiquidButtonStyle(contact: contact, tint: app.palette.accent))
             .environment(app).preferredColorScheme(.dark).tint(app.palette.accent)
             .task { await app.restore() }
             .onChange(of: phase) { _, p in
@@ -173,8 +176,8 @@ struct Login: View {
                     }
                     Text(mode == "login" ? "登录 Enjoy Movie" : mode == "register" ? "注册并登录" : "保存并登录")
                 }.font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
-                    .frame(maxWidth: .infinity, minHeight: 50).pearl().padding(.top, 15)
-            }
+                    .frame(maxWidth: .infinity, minHeight: 50).pearl()
+            }.padding(.top, 15)
             Button(mode == "login" ? "使用邀请码注册" : "返回登录") {
                 issue = ""
                 visible = false

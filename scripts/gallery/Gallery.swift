@@ -25,7 +25,7 @@ import SwiftUI
         app.address = "https://example.invalid"
         app.theme = page.hasSuffix("-tide") ? "tide" : "ember"
         app.starting = page.hasPrefix("startup")
-        if app.starting || ["login","login-tide","register","recover"].contains(page) { return app }
+        if app.starting || ["login","login-tide","press","register","recover"].contains(page) { return app }
         app.api = Service(endpoint:try! Endpoint(app.address))
         app.user = ["username":"enjoy","admin":true]
         app.prefs = ["theme":app.theme,"autoplay":true,"personalized":true,"show_resume":true]

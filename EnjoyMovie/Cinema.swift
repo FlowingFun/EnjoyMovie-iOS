@@ -126,7 +126,7 @@ struct Cinema: View {
                     ForEach(0..<5, id: \.self) { index in item(index, wide: wide) }
                 }.padding(5).glassPanel(32, tint: app.palette.accent.opacity(0.12))
                 item(5, wide: wide).padding(5).frame(width: 56).glassPanel(30, tint: app.palette.accent.opacity(0.15))
-            }.frame(width: wide ? 560 : min(392, width * 0.91)).buttonStyle(.plain)
+            }.frame(width: wide ? 560 : min(392, width * 0.91))
 
                 .sensoryFeedback(.selection, trigger: app.tab)
         }
@@ -464,7 +464,7 @@ struct Tile: View {
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.68)).lineLimit(1).frame(height: 18)
                 }
             }
-        }.buttonStyle(.plain).contextMenu {
+        }.contextMenu {
             Button("详情") { app.details = film }
             Button(app.profile.saved(film) ? "取消收藏" : "收藏") { app.favorite(film) }
         }

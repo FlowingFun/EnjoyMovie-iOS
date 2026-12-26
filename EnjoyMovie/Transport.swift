@@ -125,7 +125,7 @@ struct Transport: View {
             picture.frame(maxWidth: .infinity, maxHeight: .infinity)
             if hasBar { bottom }
         }
-        .foregroundStyle(.white).buttonStyle(.plain)
+        .foregroundStyle(.white)
         .task(id: model.active?.url) {
             show(2)
             audio = nil
@@ -217,7 +217,7 @@ struct Transport: View {
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, full ? 60 : 14)
             }
             if !controls && nearEnd, let next = model.next {
-                Button("下一集") { model.select(next) }.padding(10).glassPanel(12)
+                Button { model.select(next) } label: { Text("下一集").padding(10).glassPanel(12) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, 10).padding(.trailing, 12)
             }

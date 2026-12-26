@@ -1,4 +1,5 @@
 import ImageIO
+import UIKit.UIGestureRecognizerSubclass
 import SwiftUI
 
 extension Color {
@@ -72,6 +73,90 @@ extension View {
         modifier(CinemaGlass(radius: radius, interactive: interactive, tint: tint))
     }
     func pearl() -> some View { modifier(PrimaryLens()) }
+}
+
+// Read the initial contact once per window. Failing immediately leaves scrolling,
+// context menus, video gestures and the Button's own cancellation rules intact.
+final class GlassContact: UIGestureRecognizer {
+    private var point = CGPoint.zero
+    private var began = -Double.infinity
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first {
+            point = touch.location(in: nil)
+            began = ProcessInfo.processInfo.systemUptime
+        }
+        state = .failed
+    }
+
+    func origin(in frame: CGRect) -> UnitPoint {
+        guard ProcessInfo.processInfo.systemUptime - began < 0.4,
+            frame.width > 0, frame.height > 0, frame.contains(point)
+        else { return .center }
+        return UnitPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
+    }
+}
+
+struct GlassContactReader: UIViewRepresentable {
+    let contact: GlassContact
+    final class Anchor: UIView {
+        var contact: GlassContact?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let contact, contact.view !== window else { return }
+            contact.view?.removeGestureRecognizer(contact)
+            window?.addGestureRecognizer(contact)
+        }
+    }
+    func makeUIView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.isUserInteractionEnabled = false
+        view.contact = contact
+        return view
+    }
+    func updateUIView(_ view: Anchor, context: Context) {}
+}
+
+// Keep the idle label unchanged. Only the currently pressed control draws a lens.
+struct LiquidButtonStyle: ButtonStyle {
+    let contact: GlassContact
+    let tint: Color
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && enabled
+        configuration.label
+            .overlay {
+                if pressed {
+                    GeometryReader { proxy in
+                        let origin = contact.origin(in: proxy.frame(in: .global))
+                        let edge = min(proxy.size.width, proxy.size.height)
+                        let shape = RoundedRectangle(cornerRadius: edge <= 58 ? edge / 2 : 16, style: .continuous)
+                        if opaque {
+                            shape.strokeBorder(tint, lineWidth: 2)
+                        } else {
+                            shape.fill(
+                                RadialGradient(colors: [.white.opacity(0.37), tint.opacity(0.22), tint.opacity(0.06)],
+                                    center: origin, startRadius: 0, endRadius: min(140, max(42, edge * 1.65)))
+                            )
+                            .overlay {
+                                shape.strokeBorder(
+                                    LinearGradient(colors: [.white.opacity(0.88), .white.opacity(0.12),
+                                        tint.opacity(0.42), .white.opacity(0.65)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                    .transition(.opacity)
+                }
+            }
+            .scaleEffect(pressed && !still ? 0.967 : 1)
+            .animation(still ? nil : pressed ? .easeOut(duration: 0.075) : .spring(duration: 0.34, bounce: 0.26),
+                value: pressed)
+    }
 }
 
 private struct PrimaryLens: ViewModifier {
@@ -313,7 +398,7 @@ struct MovieActions: View {
                         .frame(width: 50, height: 50).glassPanel()
                     }.accessibilityLabel("详情")
                 }
-            }.buttonStyle(.plain).frame(maxWidth: showInfo ? 310 : 560)
+            }.frame(maxWidth: showInfo ? 310 : 560)
         }
     }
 }

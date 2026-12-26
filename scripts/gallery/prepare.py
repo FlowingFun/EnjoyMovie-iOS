@@ -67,3 +67,11 @@ actor ArtworkCache {
     }
 }
 ''' +s[s.index('struct Artwork:'):])
+
+# Exercise the actual press rendering in a simulator-only held state.
+edit("Design", "struct LiquidButtonStyle: ButtonStyle {", """struct LiquidButtonStyle: ButtonStyle {
+    var held = false""")
+edit("Design", "let pressed = configuration.isPressed && enabled",
+     'let pressed = (configuration.isPressed || held) && enabled')
+edit(entry, '}.padding(.top, 15)', '''}.buttonStyle(LiquidButtonStyle(held: Gallery.screen == "press",
+                contact: GlassContact(target: nil, action: nil), tint: app.palette.accent)).padding(.top, 15)''')

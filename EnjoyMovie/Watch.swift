@@ -764,9 +764,11 @@ struct Episodes: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: editions.isEmpty ? 72 : 105), spacing: 7)], spacing: 7) {
             ForEach(visible, id: \.self) { ep in
                 let title = routes.issues[ep]?.name ?? routes.groups[ep]?.first?.label ?? String(ep + 1)
-                Button(title.isEmpty ? String(ep + 1) : title) { model.select(ep) }
-                    .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44).chip(
-                        ep == model.episode ? app.palette.light : nil)
+                Button { model.select(ep) } label: {
+                    Text(title.isEmpty ? String(ep + 1) : title)
+                        .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44)
+                        .chip(ep == model.episode ? app.palette.light : nil)
+                }
                     .accessibilityAddTraits(ep == model.episode ? .isSelected : [])
                     .modifier(EpisodeVisibility(model: model, index: ep))
             }

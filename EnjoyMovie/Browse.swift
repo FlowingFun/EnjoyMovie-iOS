@@ -120,8 +120,10 @@ struct Shelf: View {
                 if history {
                     dropdown(filter == "全部" ? "全部类型" : filter, filters, width: 94) { filter = $0 }
                     dropdown(period, ["全部时间", "今天", "近 7 天", "近 30 天"], width: 94) { period = $0 }
-                    Button("未看完") { unfinished.toggle() }.padding(.horizontal, 10).frame(height: 40).chip(
-                        unfinished ? app.palette.light : nil)
+                    Button { unfinished.toggle() } label: {
+                        Text("未看完").padding(.horizontal, 10).frame(height: 40)
+                            .chip(unfinished ? app.palette.light : nil)
+                    }
                 } else {
                     ForEach(filters, id: \.self) { f in
                         Button {
@@ -257,7 +259,7 @@ struct FeatureStrip: View {
                 }.foregroundStyle(.white).padding(19)
             }.frame(height: min(315, width * 0.54)).clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
-        }.buttonStyle(.plain).contextMenu {
+        }.contextMenu {
             Button("详情") { app.details = film }
             Button(app.profile.saved(film) ? "取消收藏" : "收藏") { app.favorite(film) }
         }
@@ -361,7 +363,7 @@ struct ResultRow: View {
                 Spacer(minLength: 0)
             }.padding(.vertical, 6).contentShape(Rectangle())
 
-        }.accessibilityHint("播放影片").buttonStyle(.plain).contextMenu { Button("详情") { app.details = film } }
+        }.accessibilityHint("播放影片").contextMenu { Button("详情") { app.details = film } }
     }
 }
 
@@ -391,7 +393,7 @@ struct Search: View {
                                 .accessibilityHidden(true)
                             Text(word).font(.system(size: 14)).lineLimit(1).minimumScaleFactor(0.78)
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    }
 
                 }
             }

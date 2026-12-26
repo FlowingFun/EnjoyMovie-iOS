@@ -83,7 +83,7 @@ struct Settings: View {
                 .disabled(busy)
             }
         }
-        .font(.system(size: 14)).foregroundStyle(.white).buttonStyle(.plain)
+        .font(.system(size: 14)).foregroundStyle(.white)
         .onAppear { draft = app.prefs }
         .onDisappear { app.previewTheme = nil }
         .accessibilityAction(.escape) { close() }
@@ -293,11 +293,14 @@ struct Settings: View {
         submit: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 8) {
-            Button(left) { if let cancel { cancel() } else { open(isEditor ? "我的账号" : "") } }
-                .frame(minWidth: 68, minHeight: 48).padding(.horizontal, 6).contentShape(Rectangle())
-                .foregroundStyle(.white.opacity(0.78))
+            Button {
+                if let cancel { cancel() } else { open(isEditor ? "我的账号" : "") }
+            } label: {
+                Text(left).frame(minWidth: 68, minHeight: 48).padding(.horizontal, 6).contentShape(Rectangle())
+                    .foregroundStyle(.white.opacity(0.78))
+            }
             Spacer(minLength: 0)
-            Button(right, action: submit).sheetButton(app.palette, danger: logout).frame(maxWidth: 185).disabled(
+            Button(action: submit) { Text(right).sheetButton(app.palette, danger: logout) }.frame(maxWidth: 185).disabled(
                 !enabled
             ).opacity(
                 enabled ? 1 : 0.45)
@@ -479,7 +482,7 @@ struct Settings: View {
             HStack(spacing: 8) {
                 Text("限一人使用 · 7 天有效").lineLimit(2).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
                 Spacer(minLength: 0)
-                Button("生成邀请码", action: generate).sheetButton(app.palette).fixedSize(horizontal: true, vertical: false)
+                Button(action: generate) { Text("生成邀请码").sheetButton(app.palette) }.fixedSize(horizontal: true, vertical: false)
             }
         } else {
             code
