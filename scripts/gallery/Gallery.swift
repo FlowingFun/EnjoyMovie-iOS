@@ -11,9 +11,9 @@ import SwiftUI
         screen = page
         let app = Session()
         app.address = "https://example.invalid"
-        app.theme = page == "home-tide" ? "tide" : "ember"
-        app.starting = page == "startup"
-        if app.starting || ["login","register","recover"].contains(page) { return app }
+        app.theme = page.hasSuffix("-tide") ? "tide" : "ember"
+        app.starting = page.hasPrefix("startup")
+        if app.starting || ["login","login-tide","register","recover"].contains(page) { return app }
         app.api = Service(endpoint:try! Endpoint(app.address))
         app.user = ["username":"enjoy","admin":true]
         app.prefs = ["theme":app.theme,"autoplay":true,"personalized":true,"show_resume":true]

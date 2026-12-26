@@ -136,11 +136,12 @@ struct GlassGroup<Content: View>: View {
 }
 
 struct Wordmark: View {
+    @Environment(Session.self) private var app
     var body: some View {
         HStack(spacing: 8) {
-            CinemaMark().fill(.white, style: FillStyle(eoFill: true)).frame(width: 22, height: 21)
+            BrandMark().frame(width: 22, height: 21).accessibilityHidden(true)
             Text("ENJOY MOVIE").font(.system(size: 13, weight: .bold)).tracking(1.6)
-        }.foregroundStyle(.white).shadow(color: .black.opacity(0.22), radius: 8, y: 2)
+        }.foregroundStyle(app.palette.light).shadow(color: .black.opacity(0.5), radius: 8, y: 2)
     }
 }
 
@@ -322,13 +323,7 @@ struct CinemaMark: Shape {
 struct BrandMark: View {
     @Environment(Session.self) var app
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Image(systemName: "play.fill").resizable().foregroundStyle(.clear)
-                    .frame(width: geo.size.width * 0.45, height: geo.size.height * 0.53)
-                    .offset(x: geo.size.width * 0.08)
-                CinemaMark().fill(.white, style: FillStyle(eoFill: true))
-            }
-        }.accessibilityLabel("Enjoy Movie")
+        CinemaMark().fill(app.palette.gradient, style: FillStyle(eoFill: true))
+            .accessibilityLabel("Enjoy Movie")
     }
 }

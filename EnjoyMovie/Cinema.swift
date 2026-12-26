@@ -76,10 +76,6 @@ struct Cinema: View {
                 }
             }.overlay(alignment: .topTrailing) {
                 if !wide && index != 5 {
-                    if index == 0 {
-                        Wordmark().frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 22)
-                            .padding(.top, 25)
-                    }
                     accountButton
                 }
             }.padding(.top, wide && index != 0 ? 64 : 0).padding(.bottom, 108)

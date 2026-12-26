@@ -15,8 +15,8 @@ import SwiftUI
                         BrandMark().frame(width: 55, height: 51).padding(21)
                             .glassPanel(30, interactive: false, tint: app.palette.accent.opacity(0.24))
                         HStack(spacing: 0) {
-                            Text("ENJOY")
-                            Text("MOVIE").foregroundStyle(.white.opacity(0.78))
+                            Text("ENJOY").foregroundStyle(app.palette.light)
+                            Text("MOVIE").foregroundStyle(app.palette.accent)
                         }.font(.system(size: 16, weight: .bold)).tracking(1.5)
                     }.offset(y: -12)
                 } else if app.api == nil {
@@ -27,7 +27,7 @@ import SwiftUI
             }
             .environment(app).preferredColorScheme(.dark).tint(app.palette.accent)
             .task { await app.restore() }
-            .onChange(of: phase) { _, p in if p == .active { app.persist() } }
+            .onChange(of: phase) { _, p in if p == .active { app.persist(); app.syncHomeIcon() } }
             .alert(
                 "Enjoy Movie", isPresented: Binding(get: { !app.message.isEmpty }, set: { if !$0 { app.message = "" } })
             ) {

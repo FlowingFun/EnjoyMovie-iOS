@@ -87,6 +87,17 @@ import SwiftUI
         prefs = options
         theme = Palette.all.first { $0.id == options.text("theme") }?.id ?? "ember"
         UserDefaults.standard.set(theme, forKey: "theme")
+        syncHomeIcon()
+    }
+    // Read only committed preferences. Previewing swatches must not trigger system dialogs.
+    func syncHomeIcon() {
+        let system = UIApplication.shared
+        let icon: String? = theme == "ember" ? nil : theme
+        guard api != nil || !prefs.isEmpty, system.applicationState == .active,
+            system.supportsAlternateIcons, system.alternateIconName != icon else { return }
+        system.setAlternateIconName(icon) { error in
+            if error != nil { print("Could not apply the saved home screen icon.") }
+        }
     }
     func refresh() async {
         guard let api else { return }
