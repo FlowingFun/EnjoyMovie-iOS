@@ -3,7 +3,6 @@ import SwiftUI
 
 struct Settings: View {
     @Environment(Session.self) var app
-    @State private var fittedHeight: CGFloat = 640
     @State private var tab = 0
     @State private var draft: Object = [:]
     @State private var page = ""
@@ -25,20 +24,27 @@ struct Settings: View {
     @State private var secret = ""
     @State private var member = ""
     @State private var reset = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var pull: CGFloat = 0
     private var role: String { app.user.flag("admin") ? "管理员" : "成员" }
     private var isEditor: Bool { page == "修改密码" || page == "编辑资料" }
 
     var body: some View {
         GeometryReader { geo in
-            let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
-            let height = min(fittedHeight, geo.size.height + geo.safeAreaInsets.bottom - 16, 900)
-            let bottom = max(22, geo.safeAreaInsets.bottom - 6)
+            // Only the viewport sets the sheet height. Never offset the panel into the keyboard.
+            let inset = geo.safeAreaInsets.bottom > 60 ? 0 : geo.safeAreaInsets.bottom
+            let screen = geo.size.height + geo.safeAreaInsets.top + inset
+            let height = min(max(640, screen * 0.9), geo.size.height + inset - 16, 900)
+            let bottom = max(22, inset - 6)
+            let showPreferencesFooter = page.isEmpty && tab != 2
             ZStack(alignment: .bottom) {
                 Color.black.opacity(0.31).background(.ultraThinMaterial).ignoresSafeArea().onTapGesture { close() }
                 VStack(spacing: 0) {
-                    if !page.isEmpty { subheading.padding(.horizontal, 21) }
+                    if page.isEmpty {
+                        Text("个人设置").font(.system(size: 20, weight: .semibold, design: .serif))
+                            .frame(maxWidth: .infinity, minHeight: 44).padding(.top, 23)
+                    } else {
+                        subheading.padding(.horizontal, 21)
+                    }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             if !issue.isEmpty { Text(issue).foregroundStyle(app.palette.light).padding(.vertical, 10) }
@@ -53,14 +59,13 @@ struct Settings: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .padding(.horizontal, 21).padding(.bottom, bottom).padding(.top, 1)
-                        .onGeometryChange(for: CGFloat.self) {
-                            ceil($0.size.height)
-                        } action: { value in
-                            if value > 0 { fittedHeight = value + (page.isEmpty ? 0 : 81) }
-                        }
+                        .padding(.horizontal, 21).padding(.bottom, showPreferencesFooter ? 8 : bottom).padding(.top, 1)
                     }
                     .id(page).scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
+                    .frame(maxHeight: .infinity)
+                    if showPreferencesFooter {
+                        preferenceActions.padding(.horizontal, 21).padding(.top, 8).padding(.bottom, bottom)
+                    }
                 }
                 .frame(maxWidth: 620).frame(height: max(1, height))
                 .overlay(alignment: .top) { grip }
@@ -74,8 +79,7 @@ struct Settings: View {
                 .glassPanel(36, interactive: false, tint: app.palette.accent.opacity(0.12))
                 .background { backdrop.clipShape(RoundedRectangle(cornerRadius: 36)) }
                 .padding(.horizontal, 9)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: fittedHeight)
-                .offset(y: max(0, geo.safeAreaInsets.bottom - 12) + pull)
+                .offset(y: max(0, inset - 12) + pull)
                 .disabled(busy)
             }
         }
@@ -158,9 +162,6 @@ struct Settings: View {
         let room = min(1, max(0, (screen - 710) / 150))
         let previewHeight = min(158, max(94, 94 + (screen - 710) * 0.43))
         let swatchHeight = min(60, max(44, screen * 0.059 + 6 * room))
-        Text("个人设置").font(.system(size: 20, weight: .semibold, design: .serif)).frame(
-            maxWidth: .infinity, minHeight: 44
-        ).padding(.top, 23)
         Button {
             open("我的账号")
         } label: {
@@ -233,23 +234,22 @@ struct Settings: View {
                 action("重置成员密码", "key")
             }.padding(.horizontal, 15).padding(.vertical, 12 * room).panel()
         }
-        if tab != 2 {
-            Color.clear.frame(height: 20 + 4 * room)
-            footer(
-                "恢复默认", "保存设置",
-                cancel: {
-                    draft["theme"] = "ember"
-                    app.previewTheme = "ember"
-                    for key in ["autoplay", "personalized", "show_resume"] { draft[key] = true }
-                }
-            ) {
-                perform { api in
-                    let saved = try await api.object("preferences", body: draft)
-                    guard app.api?.token == api.token else { return }
-                    app.apply(saved)
-                    app.previewTheme = nil
-                    app.settings = false
-                }
+    }
+    private var preferenceActions: some View {
+        footer(
+            "恢复默认", "保存设置",
+            cancel: {
+                draft["theme"] = "ember"
+                app.previewTheme = "ember"
+                for key in ["autoplay", "personalized", "show_resume"] { draft[key] = true }
+            }
+        ) {
+            perform { api in
+                let saved = try await api.object("preferences", body: draft)
+                guard app.api?.token == api.token else { return }
+                app.apply(saved)
+                app.previewTheme = nil
+                app.settings = false
             }
         }
     }
