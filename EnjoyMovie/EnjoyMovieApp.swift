@@ -62,8 +62,9 @@ struct Login: View {
                         }.padding(.vertical, 24)
                     } else {
                         VStack(spacing: 20) {
-                            Spotlight(login: true, wide: false).frame(minHeight: geo.size.height * 0.44)
-                            form.padding(.horizontal, geo.size.width * 0.06)
+                            Spotlight(login: true, wide: false).frame(
+                                minHeight: max(233, geo.size.height - (configure ? 366 : 304)))
+                            form.padding(.horizontal, geo.size.width * 0.07)
                         }.padding(.bottom, 14)
                     }
                 }.frame(minHeight: geo.size.height, alignment: .bottom)
@@ -80,9 +81,9 @@ struct Login: View {
     @ViewBuilder var form: some View {
         @Bindable var state = app
         VStack(spacing: 12) {
-            Text("PRIVATE CINEMA").font(.caption2.bold()).tracking(3).foregroundStyle(app.palette.light)
             Text(mode == "login" ? "欢迎回来" : mode == "register" ? "使用邀请码注册" : "设置新密码")
-                .font(.custom("Songti SC", size: 30)).bold().padding(.bottom, 8)
+                .font(.custom("Songti SC", size: 27)).bold().tracking(1.5).frame(
+                    maxWidth: .infinity, alignment: .leading)
             if configure {
                 field("server.rack") {
                     TextField("HTTPS 服务器地址", text: $state.address).keyboardType(.URL)
@@ -110,7 +111,7 @@ struct Login: View {
                 HStack {
                     if busy { ProgressView() } else { Image(systemName: "play.rectangle.fill") }
                     Text(mode == "login" ? "登录 Enjoy Movie" : mode == "register" ? "注册并登录" : "设置新密码并登录")
-                }.movieButton(app.palette)
+                }.movieButton(app.palette).padding(.top, 10)
             }
             Button(mode == "login" ? "使用邀请码注册" : "返回登录") {
                 issue = ""
@@ -119,11 +120,12 @@ struct Login: View {
         }.disabled(busy).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
     }
     func field<V: View>(_ icon: String, @ViewBuilder content: () -> V) -> some View {
-        HStack {
+        HStack(spacing: 18) {
             Image(systemName: icon).foregroundStyle(.secondary)
             content()
         }
-        .padding(.horizontal, 16).frame(height: 50).glassPanel(12)
+        .frame(height: 48).overlay(alignment: .bottom) { Divider().background(.white.opacity(0.22)) }
+        .foregroundStyle(.white)
     }
     func submit() {
         guard !busy else { return }

@@ -38,7 +38,7 @@ extension View {
         return background(.ultraThinMaterial, in: shape).overlay(shape.stroke(.white.opacity(0.16), lineWidth: 0.7))
     }
     func movieButton(_ palette: Palette, primary: Bool = true) -> some View {
-        self.font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 48)
+        self.font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 45)
             .foregroundStyle(primary ? Color.ink : Color.white)
             .background { if primary { palette.gradient } else { Color.white.opacity(0.12) } }
             .clipShape(RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())

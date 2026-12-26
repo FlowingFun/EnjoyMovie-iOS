@@ -241,15 +241,18 @@ struct Search: View {
                 guard let api = app.api, !term.isEmpty else { return }
                 loading = true
                 var seen = Set<TitleKey>()
+                var rows: [Object] = []
                 do {
                     try await Task.sleep(for: .milliseconds(280))
                     try await api.search(["q": String(term.prefix(60))]) { part in
                         guard !Task.isCancelled else { return }
+                        rows.append(contentsOf: part.items("routes"))
                         for row in part.items("cards") {
                             let film = Film(row)
                             if seen.insert(film.routeKey).inserted { results.append(film) }
                         }
                     }
+                    if !Task.isCancelled && app.api?.token == api.token { app.rememberRoutes(rows) }
                 } catch Failure.expired { app.handle(Failure.expired, api) } catch {
                     if !Task.isCancelled { failed = true }
                 }

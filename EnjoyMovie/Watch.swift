@@ -69,7 +69,18 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         target = pos.number("time")
         let preferred = app.profile.value(item, "line") as? String ?? ""
         var params = ["q": String(item.name.prefix(60)), "year": item.year]
-        if retry { params["refresh"] = "1" }
+        if retry {
+            params["refresh"] = "1"
+        } else {
+            routes.add(
+                app.cachedRoutes(item), film: item, now: Date().timeIntervalSince1970,
+                preferred: preferred, aliases: app.catalog.aliases)
+            if !choices.isEmpty {
+                searching = false
+                choose()
+                return
+            }
+        }
         do {
             try await api.search(params) { batch in
                 guard self.run == owner, !Task.isCancelled else { return }
@@ -77,10 +88,12 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                 self.routes.add(
                     rows, film: item, now: Date().timeIntervalSince1970, preferred: preferred,
                     aliases: app.catalog.aliases)
-                if self.active == nil { self.choose() }
+                if self.active == nil && self.choices.contains(where: { $0.score(Date().timeIntervalSince1970) >= 0 }) {
+                    self.choose()
+                }
             }
         } catch Failure.expired { app.handle(Failure.expired, api) } catch {
-            if !Task.isCancelled && active == nil { error = "暂时无法获取线路" }
+            if !Task.isCancelled && active == nil { self.error = "暂时无法获取线路" }
         }
         guard run == owner, !Task.isCancelled else { return }
         searching = false
@@ -143,7 +156,8 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                     if item.status == .readyToPlay && !prepared {
                         prepared = true
                         if target > 0 && (!item.duration.seconds.isFinite || target < item.duration.seconds - 10) {
-                            player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                            _ = await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                            try Task.checkCancellation()
                         }
                         player.play()
                     }

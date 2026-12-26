@@ -17,6 +17,16 @@ import SwiftUI
     var message = ""
     var tab = 0
     var topOnly = false
+    // Keep only the last completed search. Expiring stream URLs never go to disk.
+    @ObservationIgnored private var found = [TitleKey: [Object]]()
+    @ObservationIgnored private var foundUntil = Date.distantPast
+    func rememberRoutes(_ rows: [Object]) {
+        found = Dictionary(grouping: rows.prefix(450)) { Film($0).routeKey }
+        foundUntil = Date().addingTimeInterval(300)
+    }
+    func cachedRoutes(_ item: Film) -> [Object] {
+        Date() < foundUntil ? found[item.routeKey] ?? [] : []
+    }
     private var offset = 0
     private var queueURL: URL?
     private var sending = false
@@ -108,6 +118,7 @@ import SwiftUI
         tab = 0
         topOnly = false
         self.api = nil
+        found.removeAll()
         queueURL = nil
         sending = false
         profile = Profile()

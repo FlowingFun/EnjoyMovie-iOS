@@ -19,3 +19,17 @@ jobs:
           path: build/EnjoyMovie.ipa
           if-no-files-found: error
           retention-days: 14
+  preview:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: scripts/gallery.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Simulator-${{ github.run_number }}
+          path: build/screens
+          if-no-files-found: error
+          retention-days: 7
