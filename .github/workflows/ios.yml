@@ -37,12 +37,12 @@ jobs:
           retention-days: 7
   timing:
     if: github.ref == 'refs/heads/codex/tab-timing'
-    runs-on: macos-26-intel
-    timeout-minutes: 30
+    runs-on: macos-26
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 3
+          fetch-depth: 0
           persist-credentials: false
       - run: scripts/tab-timing.sh
       - uses: actions/upload-artifact@v6
