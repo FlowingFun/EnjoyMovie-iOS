@@ -38,6 +38,17 @@ struct Palette: Identifiable {
 extension Session {
     var palette: Palette { Palette.all.first { $0.id == (previewTheme ?? theme) } ?? Palette.all[0] }
 }
+struct SectionMark: View {
+    @Environment(Session.self) private var app
+    let caption: String
+    init(_ caption: String) { self.caption = caption }
+    var body: some View {
+        Text(caption).font(.system(size: 10, weight: .semibold)).tracking(2.3)
+            .foregroundStyle(app.palette.light).lineLimit(1).minimumScaleFactor(0.7)
+            .accessibilityHidden(true)
+    }
+}
+
 struct CinemaLight: View {
     @Environment(Session.self) private var app
     var body: some View {
@@ -64,7 +75,11 @@ private struct PrimaryLens: ViewModifier {
     @Environment(Session.self) var app
     func body(content: Content) -> some View {
         content.foregroundStyle(Color.ink)
-            .background(app.palette.gradient, in: Capsule())
+            .background(
+                LinearGradient(
+                    colors: [.white, app.palette.light.opacity(0.92)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule()
+            )
             .overlay(
                 Capsule().strokeBorder(
                     LinearGradient(
@@ -253,6 +268,13 @@ struct MovieActions: View {
         GlassGroup {
             HStack(spacing: 12) {
                 Button {
+                    app.favorite(film)
+                } label: {
+                    Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(saved ? app.palette.light : .white).frame(width: 50, height: 50).glassPanel()
+                        .symbolEffect(.bounce, value: saved)
+                }.accessibilityLabel(saved ? "取消收藏" : "收藏")
+                Button {
                     app.playing = film
                 } label: {
                     HStack(spacing: 9) {
@@ -261,13 +283,6 @@ struct MovieActions: View {
                             .font(.system(size: 16, weight: .semibold))
                     }.frame(maxWidth: .infinity, minHeight: 50).pearl()
                 }
-                Button {
-                    app.favorite(film)
-                } label: {
-                    Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(saved ? app.palette.light : .white).frame(width: 50, height: 50).glassPanel()
-                        .symbolEffect(.bounce, value: saved)
-                }.accessibilityLabel(saved ? "取消收藏" : "收藏")
                 if showInfo {
                     Button {
                         app.details = film
@@ -278,7 +293,7 @@ struct MovieActions: View {
                         .frame(width: 50, height: 50).glassPanel()
                     }.accessibilityLabel("详情")
                 }
-            }.buttonStyle(.plain).frame(maxWidth: 356)
+            }.buttonStyle(.plain).frame(maxWidth: showInfo ? 310 : 560)
         }
     }
 }

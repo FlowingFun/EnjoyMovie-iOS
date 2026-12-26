@@ -4,7 +4,7 @@ SwiftUI 原生客户端，支持 iOS 17 及以上版本的 iPhone 和 iPad。使
 
 ## 连接影院
 
-首次启动时输入自己的 HTTPS 服务地址，根域名会自动补上 `/enjoy-movie/`。用已有账号登录，或使用邀请码注册。长按登录页标题可以更换地址。公开构建不预填服务器，不包含影片或海报文件。服务器需要支持状态接口 `app.js?state=1` 以及逐行 JSON 搜索。
+首次启动时输入自己的 HTTPS 服务地址，根域名会自动补上 `/enjoy-movie/`。用已有账号登录，或使用邀请码注册。轻点登录页的调节按钮可以更换地址。公开构建不预填服务器，不包含影片或海报文件。服务器需要支持状态接口 `app.js?state=1` 以及逐行 JSON 搜索。
 
 - 首页展示精选、继续观看、推荐、收藏和榜单。点海报播放，长按可打开详情或收藏。
 - 电影和剧集支持分类、排序。历史可以按类型、日期和未看完状态筛选，进入管理后可移除记录。
@@ -18,7 +18,7 @@ SwiftUI 原生客户端，支持 iOS 17 及以上版本的 iPhone 和 iPad。使
 使用 Xcode 26 打开 `EnjoyMovie.xcodeproj`，选择 EnjoyMovie 和目标设备。真机调试需设置开发团队和可用的 Bundle ID。也可在 Mac 的项目根目录运行以下命令生成无签名包。
 
 ```sh
-scripts/build-ipa.sh 1.0.0 1
+scripts/build-ipa.sh 1.2.0 1
 ```
 
 输出为 `build/EnjoyMovie.ipa`。可选环境变量 `ENJOYMOVIE_API_BASE_URL` 会把地址写入包内，仅适合个人本地构建。GitHub Actions 的 iOS 工作流会将未签名 IPA 作为构建产物保留 14 天。下载后须使用自己的签名安装。

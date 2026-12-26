@@ -11,8 +11,9 @@ import SwiftUI
                     RadialGradient(
                         colors: [app.palette.accent.opacity(0.17), .clear], center: .center, startRadius: 0,
                         endRadius: 220)
-                    VStack(spacing: 20) {
-                        BrandMark().frame(width: 82, height: 74)
+                    VStack(spacing: 24) {
+                        BrandMark().frame(width: 55, height: 51).padding(21)
+                            .glassPanel(30, interactive: false, tint: app.palette.accent.opacity(0.24))
                         HStack(spacing: 0) {
                             Text("ENJOY")
                             Text("MOVIE").foregroundStyle(.white.opacity(0.78))
@@ -68,12 +69,14 @@ struct Login: View {
                             ).frame(
                                 minHeight: max(
                                     210, geo.size.height - (configure ? 411 : 352) - (mode == "login" ? 0 : 59)))
-                            form.padding(.horizontal, 16)
+                            form.padding(.horizontal, 12)
                         }.padding(.bottom, 10)
                     }
                 }.frame(minHeight: geo.size.height, alignment: .bottom)
             }.overlay(alignment: .topLeading) {
-                if !wide { Wordmark().padding(.leading, 24).padding(.top, 24).allowsHitTesting(false) }
+                if !wide {
+                    Wordmark().frame(maxWidth: .infinity).padding(.top, 20).allowsHitTesting(false)
+                }
             }.scrollClipDisabled().scrollDismissesKeyboard(.interactively)
                 .environment(\.cinemaWidth, geo.size.width)
         }.background { CinemaLight() }.onAppear {
@@ -83,50 +86,66 @@ struct Login: View {
     }
     @ViewBuilder var form: some View {
         let prompt = mode == "register" ? "设置密码（至少 10 位）" : mode == "recover" ? "临时密码" : "密码"
-        VStack(spacing: 7) {
-            Text(mode == "login" ? "欢迎回来" : mode == "register" ? "创建账号" : "设置新密码")
-                .font(.system(size: 26, weight: .bold))
-                .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading).padding(.bottom, 5)
-                .contentShape(Rectangle()).onLongPressGesture { configure.toggle() }
-                .accessibilityAction(named: "服务器设置") { configure.toggle() }
-            if configure {
-                field("server.rack") {
-                    TextField(
-                        "HTTPS 服务器地址", text: $address, prompt: Text("HTTPS 服务器地址").foregroundStyle(.white.opacity(0.66))
-                    ).keyboardType(.URL)
-                }
-            }
-            field("person") {
-                let label = mode == "register" ? "用户名（3–32 位）" : "账号"
-                TextField(label, text: $username, prompt: Text(label).foregroundStyle(.white.opacity(0.66)))
-                    .textContentType(.username)
-            }
-            field("lock") {
-                if visible {
-                    TextField(prompt, text: $password, prompt: Text(prompt).foregroundStyle(.white.opacity(0.66)))
-                } else {
-                    SecureField(prompt, text: $password, prompt: Text(prompt).foregroundStyle(.white.opacity(0.66)))
-                        .textContentType(mode == "register" ? .newPassword : .password)
-                }
+        VStack(spacing: 0) {
+            HStack {
+                Text(mode == "login" ? "欢迎回来" : mode == "register" ? "创建账号" : "设置新密码")
+                    .font(.system(size: 26, weight: .semibold, design: .serif))
+                    .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading).padding(.bottom, 5)
+                    .contentShape(Rectangle()).onLongPressGesture { configure.toggle() }
+                    .accessibilityAction(named: "服务器设置") { configure.toggle() }
                 Button {
-                    visible.toggle()
+                    configure.toggle()
                 } label: {
-                    Image(systemName: visible ? "eye.slash" : "eye").frame(width: 42, height: 42)
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white).frame(width: 44, height: 44).glassPanel(23)
+                }.accessibilityLabel("服务器设置")
+            }.padding(.bottom, 14)
+            VStack(spacing: 0) {
+                if configure {
+                    field("server.rack") {
+                        TextField(
+                            "HTTPS 服务器地址", text: $address,
+                            prompt: Text("HTTPS 服务器地址").foregroundStyle(.white.opacity(0.66))
+                        ).keyboardType(.URL)
+                    }
+                    Divider().padding(.leading, 48)
                 }
-            }
-            if mode == "register" {
-                field("ticket") {
-                    TextField("邀请码", text: $invitation, prompt: Text("邀请码").foregroundStyle(.white.opacity(0.66)))
+                field("person") {
+                    let label = mode == "register" ? "用户名（3–32 位）" : "账号"
+                    TextField(label, text: $username, prompt: Text(label).foregroundStyle(.white.opacity(0.66)))
+                        .textContentType(.username)
                 }
-            }
-            if mode == "recover" {
-                field("") {
-                    SecureField(
-                        "设置新密码（至少 10 位）", text: $replacement,
-                        prompt: Text("设置新密码（至少 10 位）").foregroundStyle(.white.opacity(0.66))
-                    ).textContentType(.newPassword)
+                Divider().padding(.leading, 48)
+                field("lock") {
+                    if visible {
+                        TextField(prompt, text: $password, prompt: Text(prompt).foregroundStyle(.white.opacity(0.66)))
+                    } else {
+                        SecureField(prompt, text: $password, prompt: Text(prompt).foregroundStyle(.white.opacity(0.66)))
+                            .textContentType(mode == "register" ? .newPassword : .password)
+                    }
+                    Button {
+                        visible.toggle()
+                    } label: {
+                        Image(systemName: visible ? "eye.slash" : "eye").frame(width: 42, height: 42)
+                    }
                 }
-            }
+                if mode == "register" {
+                    Divider().padding(.leading, 48)
+                    field("ticket") {
+                        TextField("邀请码", text: $invitation, prompt: Text("邀请码").foregroundStyle(.white.opacity(0.66)))
+                    }
+                }
+                if mode == "recover" {
+                    Divider().padding(.leading, 48)
+                    field("key") {
+                        SecureField(
+                            "设置新密码（至少 10 位）", text: $replacement,
+                            prompt: Text("设置新密码（至少 10 位）").foregroundStyle(.white.opacity(0.66))
+                        ).textContentType(.newPassword)
+                    }
+                }
+            }.background(.black.opacity(0.19), in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.16), lineWidth: 0.8))
             if !issue.isEmpty {
                 Text(issue).font(.footnote).foregroundStyle(app.palette.light)
                 if !configure { Button("服务器设置") { configure = true }.font(.footnote) }
@@ -146,7 +165,7 @@ struct Login: View {
                 issue = ""
                 mode = mode == "login" ? "register" : "login"
             }.font(.system(size: 14)).foregroundStyle(.white.opacity(0.86)).frame(height: 45).offset(y: 3)
-        }.padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 9).glassPanel(
+        }.padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 9).glassPanel(
             34, interactive: false, tint: app.palette.accent.opacity(0.13)
         ).disabled(
             busy
@@ -159,8 +178,7 @@ struct Login: View {
             content()
         }
         .font(.system(size: 16)).padding(.horizontal, 14).frame(height: 52)
-        .background(.black.opacity(0.21), in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.12), lineWidth: 0.7))
+
         .foregroundStyle(.white)
     }
     func submit() {

@@ -85,15 +85,16 @@ struct Settings: View {
         }.allowsHitTesting(false)
     }
     private var subheading: some View {
-        Text(page).font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 45)
-            .overlay(alignment: .leading) {
-                Button {
-                    open(isEditor ? "我的账号" : "")
-                } label: {
-                    Image(systemName: "chevron.left").frame(width: 38, height: 38).background(
-                        .white.opacity(0.11), in: Circle())
-                }.accessibilityLabel("返回")
-            }.padding(.top, 26).padding(.bottom, 14)
+        Text(page).font(.system(size: 22, weight: .semibold, design: .serif)).frame(maxWidth: .infinity).frame(
+            height: 54
+        )
+        .overlay(alignment: .leading) {
+            Button {
+                open(isEditor ? "我的账号" : "")
+            } label: {
+                Image(systemName: "chevron.left").frame(width: 44, height: 44).glassPanel(22)
+            }.accessibilityLabel("返回")
+        }.padding(.top, 26).padding(.bottom, 14)
     }
     func open(_ destination: String) {
         logout = false
@@ -128,21 +129,22 @@ struct Settings: View {
         Binding(get: { draft.flag(key) }, set: { draft[key] = $0 })
     }
     @ViewBuilder private func preferences(_ screen: CGFloat) -> some View {
-        Text("个人设置").font(.system(size: 25, weight: .bold)).frame(height: 28).padding(.top, 36)
+        Text("个人设置").font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity).padding(.top, 33)
         Button {
             open("我的账号")
         } label: {
             HStack(spacing: 12) {
-                Avatar(size: 50)
+                Avatar(size: 60)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(app.user.text("username")).font(.system(size: 16, weight: .bold))
+                    Text(app.user.text("username")).font(.system(size: 23, weight: .semibold, design: .serif))
+                        .lineLimit(1)
                     Text(role).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text("我的账号").font(.system(size: 13))
                 Image(systemName: "chevron.right").font(.caption2)
             }.contentShape(Rectangle())
-        }.padding(.vertical, 22)
+        }.padding(.top, 14).padding(.bottom, 22)
         let labels = ["影院主题", "观影偏好"] + (app.user.flag("admin") ? ["用户管理"] : [])
         HStack(spacing: 4) {
             ForEach(labels.indices, id: \.self) { i in
@@ -159,13 +161,28 @@ struct Settings: View {
             }
         }.padding(4).glassPanel(24, interactive: false).padding(.bottom, 22)
         if tab == 0 {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(app.palette.name).font(.system(size: 24, weight: .medium, design: .serif))
+                    Spacer()
+                    Image(systemName: "play.fill").frame(width: 49, height: 32).foregroundStyle(.black)
+                        .background(app.palette.gradient, in: Capsule()).accessibilityHidden(true)
+                }
+                .padding(18).frame(height: 94)
+                .background {
+                    Artwork(film: app.palette.art).overlay(
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.8), app.palette.accent.opacity(0.31)], startPoint: .leading,
+                            endPoint: .trailing))
+                }.clipShape(RoundedRectangle(cornerRadius: 21))
+            }.padding(.bottom, 15)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 8) {
                 ForEach(Palette.all) { palette in
                     Button {
                         app.previewTheme = palette.id
                         draft["theme"] = palette.id
                     } label: {
-                        swatch(palette, height: min(84, max(56, screen * 0.09)))
+                        swatch(palette, height: min(54, max(44, screen * 0.059)))
                     }
                 }
             }
@@ -203,22 +220,16 @@ struct Settings: View {
     }
     private func swatch(_ palette: Palette, height: CGFloat) -> some View {
         let selected = app.palette.id == palette.id
-        return palette.gradient.frame(height: height)
-            .overlay { Artwork(film: palette.art, focalY: 0.36).blendMode(.luminosity).opacity(0.82) }
-            .compositingGroup()
-            .overlay(
-                LinearGradient(
-                    colors: [palette.accent.opacity(0.72), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-            )
-            .overlay(LinearGradient(colors: [.clear, Color.base.opacity(0.74)], startPoint: .top, endPoint: .bottom))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(alignment: .bottomLeading) {
-                Text(palette.name).font(.system(size: 14, weight: .semibold)).padding(12)
-            }
-            .overlay(alignment: .topTrailing) { if selected { Image(systemName: "checkmark").bold().padding(11) } }
-            .overlay(
-                RoundedRectangle(cornerRadius: 17).inset(by: -3).stroke(selected ? palette.light : .clear, lineWidth: 2)
-            )
+        return HStack(spacing: 9) {
+            Circle().fill(palette.gradient).frame(width: 23, height: 23)
+                .overlay(Circle().strokeBorder(.white.opacity(0.44), lineWidth: 0.65))
+            Text(palette.name).font(.system(size: 14, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
+            if selected { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(palette.light) }
+        }.padding(.horizontal, 12).frame(height: height)
+            .background(selected ? palette.accent.opacity(0.13) : Color.white.opacity(0.05), in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? palette.light.opacity(0.8) : .white.opacity(0.09)))
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func preference(_ title: String, _ hint: String, _ key: String) -> some View {
         Toggle(isOn: toggle(key)) {
@@ -248,7 +259,6 @@ struct Settings: View {
         submit: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 8) {
-            Spacer()
             Button(left) { if let cancel { cancel() } else { open(isEditor ? "我的账号" : "") } }.sheetButton(nil)
             Button(right, action: submit).sheetButton(app.palette, danger: logout).disabled(!enabled).opacity(
                 enabled ? 1 : 0.45)
@@ -256,9 +266,9 @@ struct Settings: View {
     }
     @ViewBuilder var account: some View {
         VStack(spacing: 4) {
-            Avatar(size: 64)
+            Avatar(size: 82)
             Text(app.user.text("username")).font(.system(size: 18, weight: .bold)).padding(.top, 5)
-            Text(role).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(role).font(.system(size: 12)).foregroundStyle(app.palette.light)
         }.frame(maxWidth: .infinity).padding(.bottom, 20)
         VStack(spacing: 0) {
             action("编辑资料", "square.and.pencil")
@@ -282,7 +292,7 @@ struct Settings: View {
     func field<V: View>(_ name: String, @ViewBuilder input: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(name).font(.system(size: 13)).frame(height: 19)
-            input().font(.system(size: 16)).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 46)
+            input().font(.system(size: 16)).padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 52)
                 .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.16)))
         }
@@ -506,7 +516,7 @@ extension View {
     }
     fileprivate func sheetButton(_ palette: Palette?, danger: Bool = false) -> some View {
         self.font(.system(size: 13, weight: palette == nil ? .regular : .semibold))
-            .padding(.horizontal, 16).frame(height: 37)
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(palette == nil ? Color.white : Color.ink)
             .background(
                 palette == nil

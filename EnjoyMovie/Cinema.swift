@@ -69,7 +69,7 @@ struct Cinema: View {
                 switch index {
                 case 0:
                     Spotlight(login: false, wide: landscape, topInset: geo.safeAreaInsets.top)
-                        .frame(minHeight: max(310, landscape ? geo.size.height * 0.74 : min(660, screen * 0.63)))
+                        .frame(minHeight: max(310, landscape ? geo.size.height * 0.74 : min(680, screen * 0.655)))
                     LazyVStack(alignment: .leading, spacing: 30) { HomeRails() }.padding(.top, 10)
                 case 5: Search(typing: $typing)
                 default: Shelf(title: tabs[index])
@@ -104,10 +104,22 @@ struct Cinema: View {
             app.details = nil
             if app.tab != index { app.tab = index }
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icons[index]).symbolVariant(selected ? .fill : .none)
-                    .font(.system(size: wide ? 16 : 20, weight: selected ? .semibold : .medium))
-                if wide && index != 5 { Text(index == 3 ? "收藏" : tabs[index]).font(.system(size: 15, weight: .medium)) }
+            Group {
+                let icon = Image(systemName: icons[index]).symbolVariant(selected ? .fill : .none)
+                let label = Text(index == 3 ? "收藏" : tabs[index])
+                if wide {
+                    HStack(spacing: 6) {
+                        icon.font(.system(size: 16, weight: .medium))
+                        if index != 5 { label.font(.system(size: 15, weight: .medium)) }
+                    }
+                } else if index == 5 {
+                    icon.font(.system(size: 21, weight: .medium))
+                } else {
+                    VStack(spacing: 3) {
+                        icon.font(.system(size: 17, weight: selected ? .semibold : .medium)).frame(height: 19)
+                        label.font(.system(size: 10, weight: .medium))
+                    }
+                }
             }.lineLimit(1).foregroundStyle(selected ? app.palette.light : Color.white.opacity(0.84))
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background {
@@ -150,16 +162,17 @@ struct Spotlight: View {
     }
     var body: some View {
         let thumbs = wide
-        let titleSize: CGFloat = wide ? 58 : min(46, width * (login ? 0.094 : 0.113))
-        VStack(alignment: .leading, spacing: 0) {
+        let titleSize: CGFloat = wide ? 58 : min(54, width * (login ? 0.074 : 0.13))
+        VStack(alignment: wide ? .leading : .center, spacing: 0) {
             Spacer(minLength: wide ? 60 : 70)
             HStack(spacing: 10) {
-                Capsule().fill(app.palette.gradient).frame(width: 26, height: 2)
+                Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 0.7)
                 Text(film.data.text("english")).font(.system(size: 10, weight: .semibold)).tracking(2.7)
                     .foregroundStyle(.white.opacity(0.92)).lineLimit(1).minimumScaleFactor(0.8)
+                if !wide { Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 0.7) }
             }.frame(height: 16)
             Text(film.name.replacingOccurrences(of: "蝙蝠侠：", with: ""))
-                .font(.system(size: titleSize, weight: .bold, design: .serif)).tracking(1.2).lineLimit(1)
+                .font(.system(size: titleSize, weight: .medium, design: .serif)).tracking(3.5).lineLimit(1)
                 .minimumScaleFactor(0.65).frame(height: titleSize * 1.28).padding(.top, 5)
             if !login || wide {
                 Text([film.year, film.data.text("duration"), film.genre].joined(separator: "   ·   "))
@@ -172,7 +185,7 @@ struct Spotlight: View {
                         .subheadline
                     ).padding(.top, 8)
                 }
-                MovieActions(film: film, showInfo: true).padding(.top, 22)
+                MovieActions(film: film, showInfo: true).padding(.top, 18)
             }
             HStack(spacing: thumbs ? 16 : 0) {
                 ForEach(Film.features.indices, id: \.self) { i in
@@ -190,8 +203,8 @@ struct Spotlight: View {
                                 .opacity(i == index ? 1 : 0.53)
                         } else {
                             Capsule().fill(i == index ? app.palette.light : Color.white.opacity(0.36))
-                                .frame(width: i == index ? 21 : 5, height: 5)
-                                .frame(width: i == index ? 30 : 16, height: 44).contentShape(Rectangle())
+                                .frame(width: i == index ? 26 : 11, height: 3)
+                                .frame(width: i == index ? 32 : 17, height: 44).contentShape(Rectangle())
                         }
                     }.accessibilityLabel(Film.features[i].name)
                 }
@@ -201,14 +214,14 @@ struct Spotlight: View {
                     Image(systemName: paused ? "play.fill" : "pause.fill").font(.system(size: 10))
                         .foregroundStyle(.white.opacity(0.65)).frame(width: 35, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel(paused ? "继续轮播" : "暂停轮播")
-            }.padding(.top, thumbs ? 17 : 4).frame(maxWidth: .infinity, alignment: thumbs || login ? .leading : .center)
+            }.padding(.top, thumbs ? 17 : 4).frame(maxWidth: .infinity, alignment: thumbs ? .leading : .center)
                 .animation(reduce ? nil : .easeInOut(duration: 0.27), value: index)
         }.padding(.horizontal, wide ? 36 : width * 0.061).padding(.bottom, wide ? 20 : 0)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .bottomLeading : .bottom)
             .background {
                 GeometryReader { geo in
                     let h = geo.size.height + topInset
-                    let canvas = login && !wide ? h + 116 : h
+                    let canvas = login && !wide ? h + 154 : h
                     ZStack {
                         Artwork(film: film, wide: true, large: true, portrait: !wide).id(index).transition(.opacity)
                         if wide {
@@ -220,7 +233,7 @@ struct Spotlight: View {
                                 .init(color: .black.opacity(0.38), location: 0),
                                 .init(color: .clear, location: 0.3),
                                 .init(color: .black.opacity(0.08), location: 0.43),
-                                .init(color: .base.opacity(0.48), location: 0.66),
+                                .init(color: .base.opacity(0.48), location: 0.62),
                                 .init(color: .base.opacity(0.74), location: 0.85),
                                 .init(color: .base, location: 1),
                             ], startPoint: .top, endPoint: .bottom)
@@ -283,7 +296,8 @@ struct Rail: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 13) {
                 HStack {
-                    Text(title).font(.system(size: 20, weight: .semibold)).tracking(-0.45).frame(height: 30)
+                    Text(title).font(.system(size: 21, weight: .semibold, design: .serif)).frame(height: 30)
+                    Rectangle().fill(.white.opacity(0.13)).frame(height: 0.5).padding(.leading, 6)
                     Spacer()
                     if title == "豆瓣 TOP 200" {
                         Button("查看全部 ›") {
@@ -299,7 +313,7 @@ struct Rail: View {
                                 film: film, wide: wide,
                                 rank: title == "电影 TOP 10" ? (items.firstIndex { $0.id == film.id } ?? 0) + 1 : 0
                             )
-                            .frame(width: min(240, width * (wide ? 0.68 : 0.35)))
+                            .frame(width: min(240, width * (wide ? 0.78 : 0.38)))
                         }
                     }.padding(.horizontal, 20)
                 }
@@ -367,30 +381,48 @@ struct FilmInfo: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(film.name).font(.system(size: 35, weight: .semibold, design: .serif)).frame(minHeight: 36)
-                    VStack(alignment: .leading, spacing: 6) {
-                        if info.number("rating") > 0 {
+                    HStack(alignment: .bottom, spacing: 18) {
+                        Artwork(film: film).aspectRatio(2 / 3, contentMode: .fit)
+                            .frame(width: min(116, width * 0.25))
+                            .clipShape(RoundedRectangle(cornerRadius: 15))
+                            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.25)))
+                            .shadow(color: .black.opacity(0.42), radius: 14, y: 6)
+                        VStack(alignment: .leading, spacing: 9) {
+                            SectionMark(film.series ? "SERIES" : "FILM")
+                            Text(film.name).font(.system(size: 29, weight: .semibold, design: .serif)).lineLimit(3)
+                                .minimumScaleFactor(0.72)
                             Text(
-                                String(
-                                    format: "豆瓣 %.1f · %.1f 万人评价", info.number("rating"), info.number("votes") / 10000)
+                                [film.year, info.text("country"), info.text("duration")].filter { !$0.isEmpty }.joined(
+                                    separator: "  ·  ")
                             )
-                            .bold().foregroundStyle(app.palette.light).frame(height: 20)
-                        }
-                        Text(
-                            [film.year, film.kind, info.text("country"), info.text("duration"), info.text("genre")]
-                                .filter { !$0.isEmpty }.joined(separator: " · ")
-                        ).frame(minHeight: 20)
-                    }.font(.system(size: 13))
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                            if info.number("rating") > 0 {
+                                Text(
+                                    String(
+                                        format: "豆瓣 %.1f · %.1f 万人评价", info.number("rating"),
+                                        info.number("votes") / 10000)
+                                )
+                                .font(.system(size: 12, weight: .semibold)).foregroundStyle(app.palette.light)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if !info.text("genre").isEmpty {
+                        Text(info.text("genre")).font(.subheadline).foregroundStyle(.secondary)
+                    }
                     MovieActions(film: film)
                     if let trailer = Int(info.text("trailer")),
                         let url = URL(string: "https://movie.douban.com/trailer/\(trailer)/")
                     {
                         Link("预告片 ↗", destination: url)
                     }
-                    if !synopsis.isEmpty { Text(synopsis).lineSpacing(7).frame(minHeight: 50) }
+                    if !synopsis.isEmpty {
+                        Divider()
+                        Text("剧情简介").font(.system(size: 20, weight: .semibold, design: .serif))
+                        Text(synopsis).font(.system(size: 15)).lineSpacing(8).foregroundStyle(.white.opacity(0.8))
+                    }
                     if !info.text("director").isEmpty { Text("导演　" + info.text("director")) }
                     if !info.text("cast").isEmpty { Text("主演　" + info.text("cast")) }
-                }.padding(.horizontal, width * 0.05).font(.system(size: 14)).padding(.top, max(90, height - top - 94))
+                }.padding(.horizontal, width * 0.05).font(.system(size: 14)).padding(.top, max(90, height - top - 115))
                     .padding(.bottom, 41)
                 Rail(title: "相关推荐", items: app.catalog.related(film))
             }.padding(.bottom, 100)

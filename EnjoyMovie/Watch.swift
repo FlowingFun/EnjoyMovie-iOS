@@ -262,8 +262,9 @@ struct Watch: View {
     private var identity: some View {
         let saved = app.profile.saved(film)
         return HStack(spacing: 12) {
-            Artwork(film: film).frame(width: 54, height: 81).clipShape(RoundedRectangle(cornerRadius: 8))
+            Artwork(film: film).frame(width: 66, height: 99).clipShape(RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 6) {
+                SectionMark("NOW PLAYING")
                 Text(film.name).font(.system(size: 24, weight: .semibold, design: .serif)).frame(minHeight: 28)
                     .lineLimit(2)
                 Text(
@@ -305,28 +306,29 @@ struct Watch: View {
         }.padding(.top, 13)
     }
     private var lines: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("播放线路").font(.system(size: 17, weight: .bold)).frame(height: 26)
+        HStack(spacing: 12) {
+            Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(app.palette.light)
+            Text("线路").font(.system(size: 14, weight: .medium)).fixedSize()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(Array(model.visibleLines.enumerated()), id: \.element.id) { i, stream in
                         Button("线路" + ["一", "二", "三"][i]) { model.select(model.episode, line: stream) }
-                            .frame(width: 71, height: 40).chip(stream.id == model.active?.id ? app.palette.light : nil)
+                            .frame(width: 64, height: 39).chip(stream.id == model.active?.id ? app.palette.light : nil)
                     }
                 }
             }
-        }.padding(.top, 22)
+        }.padding(.horizontal, 12).padding(.vertical, 7).glassPanel(27, interactive: false).padding(.top, 18)
     }
     private var info: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     identity
+                    if !model.visibleLines.isEmpty { lines }
                     if !model.info.text("description").isEmpty { synopsis }
                     if model.routes.episodes.count > 1 || film.series {
                         Episodes(model: model, series: film.series)
                     }
-                    if !model.visibleLines.isEmpty { lines }
                 }.padding(20).padding(.bottom, 10)
                 Rail(title: "更多推荐", items: app.catalog.related(film))
             }.padding(.bottom, 100)
@@ -339,7 +341,10 @@ struct Watch: View {
                     PlayerSurface(player: model.player)
                     if model.busy || !model.error.isEmpty {
                         Artwork(film: film, wide: true, large: true, fit: true).overlay(.black.opacity(0.44))
-                        if model.busy { BrandMark().frame(width: 44, height: 40).accessibilityLabel("加载中") }
+                        if model.busy {
+                            ProgressView().controlSize(.large).tint(.white).frame(width: 66, height: 66)
+                                .glassPanel(34, interactive: false).accessibilityLabel("加载中")
+                        }
                     }
                     if !model.error.isEmpty {
                         VStack {
