@@ -12,8 +12,8 @@ import SwiftUI
                         colors: [app.palette.accent.opacity(0.17), .clear], center: .center, startRadius: 0,
                         endRadius: 220)
                     VStack(spacing: 15) {
-                        Image(systemName: "play.rectangle.fill").font(.system(size: 54)).foregroundStyle(
-                            app.palette.gradient)
+                        CinemaMark().fill(app.palette.gradient, style: FillStyle(eoFill: true)).frame(
+                            width: 60, height: 54)
                         HStack(spacing: 0) {
                             Text("ENJOY")
                             Text("MOVIE").foregroundStyle(app.palette.accent)
@@ -50,6 +50,7 @@ struct Login: View {
     @State private var busy = false
     @State private var issue = ""
     @State private var configure = false
+    @State private var address = ""
     var body: some View {
         GeometryReader { geo in
             let wide = geo.size.width > 790 || geo.size.width > geo.size.height
@@ -76,17 +77,19 @@ struct Login: View {
                         Image(systemName: "gearshape").frame(width: 44, height: 44).glassPanel()
                     }.padding().accessibilityLabel("服务器设置")
                 }
-        }.onAppear { configure = app.address.isEmpty }
+        }.onAppear {
+            address = app.address
+            configure = app.address.isEmpty
+        }
     }
     @ViewBuilder var form: some View {
-        @Bindable var state = app
         VStack(spacing: 12) {
             Text(mode == "login" ? "欢迎回来" : mode == "register" ? "使用邀请码注册" : "设置新密码")
                 .font(.custom("Songti SC", size: 27)).bold().tracking(1.5).frame(
                     maxWidth: .infinity, alignment: .leading)
             if configure {
                 field("server.rack") {
-                    TextField("HTTPS 服务器地址", text: $state.address).keyboardType(.URL)
+                    TextField("HTTPS 服务器地址", text: $address).keyboardType(.URL)
                 }
             }
             field("person") { TextField("账号", text: $username).textContentType(.username) }
@@ -109,7 +112,11 @@ struct Login: View {
             if !issue.isEmpty { Text(issue).font(.footnote).foregroundStyle(app.palette.light) }
             Button(action: submit) {
                 HStack {
-                    if busy { ProgressView() } else { Image(systemName: "play.rectangle.fill") }
+                    if busy {
+                        ProgressView()
+                    } else {
+                        CinemaMark().fill(Color.ink, style: FillStyle(eoFill: true)).frame(width: 21, height: 19)
+                    }
                     Text(mode == "login" ? "登录 Enjoy Movie" : mode == "register" ? "注册并登录" : "设置新密码并登录")
                 }.movieButton(app.palette).padding(.top, 10)
             }
@@ -137,6 +144,7 @@ struct Login: View {
                 var fields = ["username": username, "password": password, "mode": mode]
                 if mode == "register" { fields["invitation"] = invitation }
                 if mode == "recover" { fields["replacement"] = replacement }
+                if configure { app.address = try Endpoint(address).base.absoluteString }
                 try await app.login(fields)
             } catch Failure.replacePassword { mode = "recover" } catch { issue = error.localizedDescription }
         }

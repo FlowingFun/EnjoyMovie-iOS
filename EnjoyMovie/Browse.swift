@@ -5,6 +5,7 @@ struct Shelf: View {
     let title: String
     @State private var filter = "全部"
     @State private var order = "精选"
+    @State private var unfinished = false
     @State private var editing = false
     @State private var confirm = false
     @State private var remove: Film?
@@ -12,7 +13,7 @@ struct Shelf: View {
     private var history: Bool { title == "历史" }
     private var library: Bool { title == "电影" || title == "剧集" }
     private var filters: [String] {
-        if history { return ["全部", "电影", "剧集", "未看完"] }
+        if history { return ["全部", "电影", "剧集", "综艺", "动漫", "其他"] }
         if title == "电影" { return ["全部", "豆瓣 TOP 200", "剧情", "动作", "科幻", "悬疑", "爱情", "喜剧", "动画", "犯罪", "纪录"] }
         return ["全部", "国产", "欧美", "日韩", "港台", "动漫"]
     }
@@ -28,12 +29,8 @@ struct Shelf: View {
                 {
                     return false
                 }
-                if filter == "未看完" {
-                    let p = app.profile.position(x)
-                    return p.number("time") > 0
-                        && (p.number("duration") == 0 || p.number("duration") - p.number("time") > 10)
-                }
-                return filter == "全部" || x.series == (filter == "剧集")
+                if unfinished && app.profile.position(x).number("time") <= 0 { return false }
+                return filter == "全部" || x.category == filter
             }
         }
         let regions = [
@@ -80,6 +77,14 @@ struct Shelf: View {
             if library || history {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
+                        if history {
+                            Button("未看完") { unfinished.toggle() }.font(.subheadline)
+                                .padding(.horizontal, 14).frame(height: 34)
+                                .background(
+                                    unfinished ? app.palette.accent.opacity(0.18) : .white.opacity(0.08), in: Capsule()
+                                )
+                                .foregroundStyle(unfinished ? app.palette.light : .white)
+                        }
                         ForEach(filters, id: \.self) { f in
                             Button(f) { filter = f }.font(.subheadline)
                                 .foregroundStyle(filter == f ? app.palette.light : .white)
@@ -103,7 +108,15 @@ struct Shelf: View {
                         history ? "还没有观看记录" : library ? "暂无影片" : "还没有收藏的影片",
                         systemImage: history ? "clock" : "film")
                 } actions: {
-                    Button("浏览影片") { app.tab = 1 }
+                    if history && !app.profile.recent.isEmpty {
+                        Button("重置筛选") {
+                            filter = "全部"
+                            unfinished = false
+                            period = "全部时间"
+                        }
+                    } else {
+                        Button("浏览影片") { app.tab = 1 }
+                    }
                 }.padding(.top, 70)
             } else if history {
                 LazyVStack(spacing: 14) {
@@ -167,8 +180,9 @@ struct ResultRow: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(film.name).font(.headline).lineLimit(2)
                     Text(
-                        [film.year, film.kind, pos.isEmpty ? "" : progressText(pos)].filter { !$0.isEmpty }.joined(
-                            separator: " · ")
+                        [film.year, film.kind, pos.isEmpty ? "" : progressText(pos, film)].filter { !$0.isEmpty }
+                            .joined(
+                                separator: " · ")
                     )
                     .font(.caption).foregroundStyle(.secondary)
                 }

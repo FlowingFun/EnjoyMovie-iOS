@@ -37,6 +37,32 @@ import Foundation
         row["health"] = ["0": ["review": "ads"]]
         routes.add([row], film: film, now: 100000, preferred: "")
         precondition(routes.groups[1] == nil)
-        print("Profile, bootstrap and episode checks passed")
+        var variety = Routes()
+        let show = Film(["name": "节目", "kind": "综艺", "year": "2025"])
+        var first = show.data
+        first["eps"] = [
+            ["第2期下", "https://example.invalid/down.m3u8"],
+            ["第2期上", "https://example.invalid/up.m3u8"],
+            ["加更版第2期上", "https://example.invalid/bonus.m3u8"],
+        ]
+        var mirror = show.data
+        mirror["eps"] = [["第2期（上）", "https://example.invalid/mirror.m3u8"]]
+        variety.add([first, mirror], film: show, now: 100000, preferred: "")
+        precondition(variety.editions == ["正片", "加更版"])
+        precondition(variety.groups[1]?.count == 2 && variety.groups[2]?.count == 1)
+        var checked = Routes()
+        row["src"] = "cz"
+        row["health"] = [
+            "0": ["checked": 99999, "ok": 1, "width": 1920, "height": 1080, "audio": "en", "subtitles": "zh"]
+        ]
+        checked.add([row], film: film, now: 100000, preferred: "")
+        precondition(checked.episodes.isEmpty)
+        var older = Profile()
+        older.set(film, "fav", film.card, 21)
+        older.merge([[film.name, film.year, "fav", NSNull(), 22]])
+        precondition(!older.saved(film) && older.unsent.isEmpty)
+        let catalog = Catalog(["picks": [film.data]])
+        precondition(catalog.lookup(film).year == "2024")
+        print("Profile, bootstrap, episode, edition and route checks passed")
     }
 }

@@ -6,6 +6,7 @@ struct PlayerSurface: UIViewControllerRepresentable {
     let player: AVPlayer
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let view = AVPlayerViewController()
+        view.showsPlaybackControls = false
         view.player = player
         view.allowsPictureInPicturePlayback = true
         view.canStartPictureInPictureAutomaticallyFromInline = true
@@ -46,7 +47,17 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     private var film: Film?
     private weak var session: Session?
     var choices: [Stream] { routes.groups[episode] ?? [] }
-    var next: Int? { routes.episodes.first { $0 > episode } }
+    var next: Int? {
+        guard film?.series == true else { return nil }
+        return routes.episodes.first { $0 > episode }
+    }
+    var visibleLines: [Stream] {
+        var shown = Array(choices.prefix(3))
+        if let active, !shown.contains(where: { $0.id == active.id }), !shown.isEmpty {
+            shown[shown.count - 1] = active
+        }
+        return shown
+    }
     var seconds: Double {
         let t = player.currentTime().seconds
         return t.isFinite && t > 0 ? t : target
@@ -246,12 +257,16 @@ struct Watch: View {
     @State private var retry = 0
     @State private var expanded = false
     @State private var cinema = false
+    @GestureState private var offset: CGFloat = 0
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
                 ZStack {
                     PlayerSurface(player: model.player)
-                    if model.busy { ProgressView().controlSize(.large) }
+                    if model.busy || !model.error.isEmpty {
+                        Artwork(film: film, wide: true, large: true).overlay(.black.opacity(0.45))
+                        if model.busy { ProgressView().controlSize(.large) }
+                    }
                     if !model.error.isEmpty {
                         VStack {
                             Text(model.error)
@@ -259,16 +274,17 @@ struct Watch: View {
                         }
                     }
                 }.frame(height: cinema ? geo.size.height : min(geo.size.width * 9 / 16, geo.size.height * 0.62))
-                    .overlay(alignment: .topLeading) {
-                        Button {
-                            app.playing = nil
-                        } label: {
-                            Image(systemName: "chevron.left").frame(width: 40, height: 40).glassPanel()
-                        }.padding(8).accessibilityLabel("返回")
+                    .overlay {
+                        if model.error.isEmpty { Transport(model: model, film: film, cinema: $cinema) }
                     }
-                    .overlay(alignment: .topTrailing) {
-                        Button(cinema ? "退出影院" : "影院模式") { cinema.toggle() }
-                            .font(.caption).padding(10).glassPanel().padding(8)
+                    .overlay(alignment: .topLeading) {
+                        if !model.error.isEmpty {
+                            Button {
+                                app.playing = nil
+                            } label: {
+                                Image(systemName: "chevron.left").frame(width: 48, height: 48)
+                            }
+                        }
                     }
                 if !cinema {
                     ScrollView {
@@ -287,8 +303,8 @@ struct Watch: View {
                                 .foregroundStyle(.secondary)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack {
-                                    ForEach(Array(model.choices.enumerated()), id: \.element.id) { i, stream in
-                                        Button("线路" + (i < 3 ? ["一", "二", "三"][i] : String(i + 1))) {
+                                    ForEach(Array(model.visibleLines.enumerated()), id: \.element.id) { i, stream in
+                                        Button("线路" + ["一", "二", "三"][i]) {
                                             model.select(model.episode, line: stream)
                                         }
                                         .padding(11).glassPanel(10).foregroundStyle(
@@ -301,22 +317,28 @@ struct Watch: View {
                                 Button(expanded ? "收起详情" : "展开详情") { expanded.toggle() }
                             }
                             if model.routes.episodes.count > 1 || film.series {
-                                Text("选集").font(.headline)
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 64))]) {
-                                    ForEach(model.routes.episodes, id: \.self) { ep in
-                                        Button(model.routes.groups[ep]?.first?.label ?? String(ep + 1)) {
-                                            model.select(ep)
-                                        }
-                                        .frame(maxWidth: .infinity, minHeight: 44).glassPanel(8)
-                                        .foregroundStyle(ep == model.episode ? app.palette.light : .white)
-                                    }
-                                }
+                                Episodes(model: model, series: film.series)
                             }
                         }.font(.subheadline).padding(20)
                         Rail(title: "更多推荐", items: app.catalog.suggested([film], kind: film.kind))
                     }
                 }
             }.frame(width: geo.size.width, height: geo.size.height)
+        }
+        .background(Color.base.ignoresSafeArea())
+        .statusBarHidden(cinema)
+        .offset(x: offset)
+        .overlay(alignment: .leading) {
+            if !cinema {
+                Color.clear.frame(width: 18).contentShape(Rectangle()).gesture(
+                    DragGesture(minimumDistance: 15).updating($offset) { value, state, _ in
+                        if value.translation.width > abs(value.translation.height) { state = value.translation.width }
+                    }.onEnded { value in
+                        if value.translation.width > 70 && value.translation.width > abs(value.translation.height) {
+                            app.playing = nil
+                        }
+                    })
+            }
         }
         .task(id: retry) { await model.load(film, app: app, retry: retry > 0) }
         .task {
@@ -332,5 +354,50 @@ struct Watch: View {
         }
         .onChange(of: phase) { _, new in if new != .active { model.save() } }
         .onDisappear { model.stop() }
+    }
+}
+
+struct Episodes: View {
+    @Environment(Session.self) var app
+    let model: Playback
+    let series: Bool
+    @State private var expanded = false
+    @State private var cut = ""
+    var body: some View {
+        let routes = model.routes
+        let editions = routes.editions
+        let selected = cut.isEmpty ? routes.issues[model.episode]?.edition ?? editions.first ?? "" : cut
+        let items = routes.episodes.filter { routes.issues[$0]?.edition ?? "" == selected }
+        let index = items.firstIndex(of: model.episode) ?? 0
+        let first = expanded ? 0 : max(0, index - 7)
+        let visible = Array(items.dropFirst(first).prefix(expanded ? items.count : 8))
+        Text(series ? "选集" : editions.isEmpty ? "播放内容" : "选期").font(.headline)
+        if editions.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(editions, id: \.self) { edition in
+                        Button(edition) {
+                            cut = edition
+                            expanded = false
+                        }.padding(8)
+                            .foregroundStyle(edition == selected ? app.palette.light : .white)
+                            .overlay(alignment: .bottom) {
+                                if edition == selected { app.palette.accent.frame(height: 1) }
+                            }
+                    }
+                }
+            }
+        }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: editions.isEmpty ? 64 : 105))]) {
+            ForEach(visible, id: \.self) { ep in
+                let title = routes.issues[ep]?.name ?? routes.groups[ep]?.first?.label ?? String(ep + 1)
+                Button(title.isEmpty ? String(ep + 1) : title) { model.select(ep) }
+                    .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44).glassPanel(8)
+                    .foregroundStyle(ep == model.episode ? app.palette.light : .white)
+            }
+        }
+        if items.count > 8 {
+            Button(expanded ? "收起" : "展开全部（\(items.count)）") { expanded.toggle() }.frame(maxWidth: .infinity)
+        }
     }
 }

@@ -26,16 +26,12 @@ struct Cinema: View {
                             case 5: Search(typing: $typing)
                             default: Shelf(title: tabs[app.tab]).id(app.tab)
                             }
+                        }.overlay(alignment: .topTrailing) {
+                            if !wide && app.tab != 5 { accountButton }
                         }.padding(.top, wide && app.tab != 0 ? 64 : 0).padding(.bottom, 95)
                     }.id(app.tab).refreshable { await app.refresh() }
                         .scrollDismissesKeyboard(.interactively)
-                    Button {
-                        app.settings = true
-                    } label: {
-                        Avatar().frame(width: 48, height: 48)
-                    }
-                    .accessibilityLabel("个人设置").padding(.trailing, 12).padding(.top, 8)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    if wide || app.tab == 5 { accountButton }
                 }
                 if !typing || app.tab != 5 {
                     navigation(wide, geo.size.width)
@@ -43,10 +39,19 @@ struct Cinema: View {
                         .frame(maxHeight: .infinity, alignment: wide ? .top : .bottom)
                 }
                 if let current = app.playing {
-                    Watch(film: current).id(current.id).background(Color.base.ignoresSafeArea()).zIndex(5)
+                    Watch(film: current).id(current.id).zIndex(5)
                 }
             }
         }.sheet(isPresented: $state.settings) { Settings().presentationBackground(.ultraThinMaterial) }
+    }
+    var accountButton: some View {
+        Button {
+            app.settings = true
+        } label: {
+            Avatar().frame(width: 48, height: 48)
+        }
+        .accessibilityLabel("个人设置").padding(.trailing, 12).padding(.top, 8)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
     func geoNavWidth(_ width: CGFloat) -> CGFloat { max(344, width * 0.40) }
     func navigation(_ wide: Bool, _ width: CGFloat) -> some View {
@@ -252,7 +257,9 @@ struct Tile: View {
                         }
                     }.clipShape(RoundedRectangle(cornerRadius: 8))
                 Text(film.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                if wide && pos.number("time") > 0 { Text(progressText(pos)).font(.caption).foregroundStyle(.secondary) }
+                if wide && pos.number("time") > 0 {
+                    Text(progressText(pos, film)).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }.buttonStyle(.plain).contextMenu {
             Button("详情") { app.details = film }
@@ -261,9 +268,12 @@ struct Tile: View {
     }
 }
 
-func progressText(_ pos: Object) -> String {
-    let seconds = Int(pos.number("time"))
-    return "已看 " + String(format: "%02d:%02d", seconds / 60, seconds % 60)
+func progressText(_ pos: Object, _ film: Film) -> String {
+    let time = Int(pos.number("time"))
+    let duration = Int(pos.number("duration"))
+    let prefix = film.series || pos.number("ep") > 0 ? "第 \(Int(pos.number("ep")) + 1) 集 · " : ""
+    let elapsed = time < 60 ? "已看 \(time) 秒" : "已看 \(time/60) 分钟"
+    return prefix + (duration > time ? "剩余 \((duration-time+59)/60) 分钟" : elapsed)
 }
 
 struct FilmInfo: View {

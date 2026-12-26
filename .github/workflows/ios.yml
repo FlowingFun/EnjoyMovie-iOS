@@ -20,6 +20,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   preview:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/codex/ios-')
     runs-on: macos-26-intel
     timeout-minutes: 25
     steps:

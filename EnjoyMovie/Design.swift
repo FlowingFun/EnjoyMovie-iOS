@@ -95,7 +95,12 @@ struct Artwork: View {
         let item = app.catalog.lookup(film)
         let paths = (wide ? [item.backdrop] : []) + item.pictures + film.pictures
         let base = try? Endpoint(app.address).base
-        Rectangle().fill(Color(rgb: 0x1b1b20)).overlay {
+        let hue = Double((film.name.unicodeScalars.first?.value ?? 1) * 37 % 360) / 360
+        Rectangle().fill(
+            LinearGradient(
+                colors: [Color(hue: hue, saturation: 0.42, brightness: 0.36), .base],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+        ).overlay {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if !large {
@@ -155,5 +160,26 @@ struct MovieActions: View {
                 }.movieButton(app.palette, primary: false)
             }
         }.frame(maxWidth: 360)
+    }
+}
+
+struct CinemaMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0.06, y: 0.14))
+        path.addQuadCurve(to: CGPoint(x: 0.22, y: 0.04), control: CGPoint(x: 0.06, y: -0.04))
+        path.addLine(to: CGPoint(x: 0.91, y: 0.4))
+        path.addQuadCurve(to: CGPoint(x: 0.91, y: 0.6), control: CGPoint(x: 1.05, y: 0.5))
+        path.addLine(to: CGPoint(x: 0.22, y: 0.96))
+        path.addQuadCurve(to: CGPoint(x: 0.06, y: 0.86), control: CGPoint(x: 0.06, y: 1.04))
+        path.closeSubpath()
+        path.move(to: CGPoint(x: 0.39, y: 0.3))
+        path.addLine(to: CGPoint(x: 0.39, y: 0.7))
+        path.addLine(to: CGPoint(x: 0.76, y: 0.5))
+        path.closeSubpath()
+        for index in 0..<5 {
+            path.addRect(CGRect(x: 0.14, y: 0.14 + CGFloat(index) * 0.16, width: 0.1, height: 0.08))
+        }
+        return path.applying(CGAffineTransform(scaleX: rect.width, y: rect.height))
     }
 }

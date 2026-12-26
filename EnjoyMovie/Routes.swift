@@ -38,7 +38,22 @@ struct Stream: Identifiable {
 
 struct Routes {
     private(set) var groups: [Int: [Stream]] = [:]
-    var episodes: [Int] { groups.keys.sorted() }
+    private var issueSlots = [Issue: Int]()
+    private(set) var issues = [Int: Issue]()
+    var episodes: [Int] {
+        groups.keys.sorted { a, b in
+            guard let lhs = issues[a], let rhs = issues[b] else { return a < b }
+            return (lhs.number, lhs.part, a) < (rhs.number, rhs.part, b)
+        }
+    }
+    var editions: [String] {
+        var result = Set(issues.values.map(\.edition)).sorted()
+        if let index = result.firstIndex(of: "正片") {
+            result.remove(at: index)
+            result.insert("正片", at: 0)
+        }
+        return result
+    }
     private static func index(_ label: String) -> Int? {
         let value = label.trimmingCharacters(in: .whitespaces)
         guard value.range(of: #"^(第|[Ee][Pp]?)?0*[0-9]{1,3}(集|话|期)?(完结)?$"#, options: .regularExpression) != nil,
@@ -66,7 +81,14 @@ struct Routes {
                 guard ep.count >= 2, let url = URL(string: ep[1]), url.scheme == "https", url.host != nil else {
                     continue
                 }
-                let n = mapped ? indices[i] : i
+                var n = mapped ? indices[i] : i
+                if film.category == "综艺" {
+                    let part = Issue(ep[0])
+                    n = issueSlots[part] ?? issues.count
+                    guard n < 500 else { continue }
+                    if part.number > 0 { issueSlots[part] = n }
+                    issues[n] = part
+                }
                 let item = Stream(
                     source: row.text("src"), episode: n, label: ep[0], url: url,
                     preference: row.text("src") + row.text("name"), health: checks[String(i)] as? Object ?? [:])
@@ -79,5 +101,27 @@ struct Routes {
                 }
             }
         }
+    }
+}
+
+// A provider can list different cuts of an issue in a different order.
+struct Issue: Hashable {
+    let edition: String
+    let name: String
+    let number: Int
+    let part: Int
+    init(_ title: String) {
+        let labels = ["沉浸版", "加更版", "抢鲜版", "抢先版", "超前版", "纯享版", "精编版", "会员版", "真心话", "花絮", "番外", "预告", "彩蛋", "特别篇"]
+        let clean = title.filter { !$0.isWhitespace && !"()（）".contains($0) }
+        let cut = labels.first { clean.contains($0) } ?? "正片"
+        edition = cut
+        var text = clean.replacingOccurrences(of: cut, with: "")
+        if let issue = text.range(of: #"第[0-9]{1,3}期"#, options: .regularExpression) {
+            text = String(text[issue.lowerBound...])
+        }
+        name = text
+        let digits = text.drop(while: { !$0.isNumber }).prefix(8).prefix(while: \.isNumber)
+        number = Int(digits) ?? 0
+        part = ["上", "中", "下"].firstIndex { text.contains($0) } ?? -1
     }
 }

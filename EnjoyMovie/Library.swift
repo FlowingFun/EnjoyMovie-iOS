@@ -23,6 +23,12 @@ struct Film: Identifiable {
     var year: String { id.year }
     var kind: String { data.text("kind") }
     var series: Bool { kind.contains("剧") && !kind.contains("片") }
+    var category: String {
+        if ["综艺", "晚会", "真人秀"].contains(where: kind.contains) { return "综艺" }
+        if kind.contains("动漫") || kind.contains("动画剧") { return "动漫" }
+        if series { return "剧集" }
+        return kind.contains("电影") || kind.hasSuffix("片") ? "电影" : "其他"
+    }
     var genre: String { data.text("genre") }
     var routeKey: TitleKey {
         TitleKey(name: name.lowercased().filter { !$0.isWhitespace && !$0.isPunctuation }, year: year)
