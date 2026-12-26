@@ -73,10 +73,6 @@ struct Login: View {
                         }.padding(.bottom, 10)
                     }
                 }.frame(minHeight: geo.size.height, alignment: .bottom)
-            }.overlay(alignment: .topLeading) {
-                if !wide {
-                    Wordmark().frame(maxWidth: .infinity).padding(.top, 20).allowsHitTesting(false)
-                }
             }.scrollClipDisabled().scrollDismissesKeyboard(.interactively)
                 .environment(\.cinemaWidth, geo.size.width)
         }.background { CinemaLight() }.onAppear {
@@ -155,7 +151,9 @@ struct Login: View {
                     if busy {
                         ProgressView()
                     } else {
-                        Image(systemName: "arrow.right").font(.system(size: 15, weight: .semibold))
+                        CinemaMark().fill(app.palette.accent, style: FillStyle(eoFill: true))
+                            .colorMultiply(Color(white: 0.44))
+                            .frame(width: 22, height: 20).accessibilityHidden(true)
                     }
                     Text(mode == "login" ? "登录 Enjoy Movie" : mode == "register" ? "注册并登录" : "保存并登录")
                 }.font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)

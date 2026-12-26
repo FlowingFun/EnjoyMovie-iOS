@@ -135,16 +135,6 @@ struct GlassGroup<Content: View>: View {
     }
 }
 
-struct Wordmark: View {
-    @Environment(Session.self) private var app
-    var body: some View {
-        HStack(spacing: 8) {
-            BrandMark().frame(width: 22, height: 21).accessibilityHidden(true)
-            Text("ENJOY MOVIE").font(.system(size: 13, weight: .bold)).tracking(1.6)
-        }.foregroundStyle(app.palette.light).shadow(color: .black.opacity(0.5), radius: 8, y: 2)
-    }
-}
-
 actor ArtworkCache {
     static let shared = ArtworkCache()
     private let memory = NSCache<NSString, UIImage>()

@@ -158,24 +158,22 @@ struct Spotlight: View {
     }
     var body: some View {
         let thumbs = wide
-        let titleSize: CGFloat = wide ? 58 : min(54, width * (login ? 0.074 : 0.13))
+        let titleSize: CGFloat = wide ? 58 : min(54, width * 0.13)
         VStack(alignment: wide ? .leading : .center, spacing: 0) {
             Spacer(minLength: wide ? 60 : 70)
-            HStack(spacing: 10) {
-                Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 0.7)
-                Text(film.data.text("english")).font(.system(size: 10, weight: .semibold)).tracking(2.7)
-                    .foregroundStyle(.white.opacity(0.92)).lineLimit(1).minimumScaleFactor(0.8)
-                if !wide { Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 0.7) }
-            }.frame(height: 16)
-            Text(film.name.replacingOccurrences(of: "蝙蝠侠：", with: ""))
-                .font(.system(size: titleSize, weight: .medium, design: .serif)).tracking(3.5).lineLimit(1)
-                .minimumScaleFactor(0.65).frame(height: titleSize * 1.28).padding(.top, 5)
-            if !login || wide {
+            if !login {
+                HStack(spacing: 10) {
+                    Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 0.7)
+                    Text(film.data.text("english")).font(.system(size: 10, weight: .semibold)).tracking(2.7)
+                        .foregroundStyle(.white.opacity(0.92)).lineLimit(1).minimumScaleFactor(0.8)
+                    if !wide { Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 0.7) }
+                }.frame(height: 16)
+                Text(film.name.replacingOccurrences(of: "蝙蝠侠：", with: ""))
+                    .font(.system(size: titleSize, weight: .medium, design: .serif)).tracking(3.5).lineLimit(1)
+                    .minimumScaleFactor(0.65).frame(height: titleSize * 1.28).padding(.top, 5)
                 Text([film.year, film.data.text("duration"), film.genre].joined(separator: "   ·   "))
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.82))
                     .lineLimit(1).minimumScaleFactor(0.75).frame(height: 24).padding(.top, 6)
-            }
-            if !login {
                 if wide, !app.catalog.lookup(film).data.text("description").isEmpty {
                     Text(app.catalog.lookup(film).data.text("description")).lineLimit(3).frame(maxWidth: 400).font(
                         .subheadline
@@ -226,8 +224,7 @@ struct Spotlight: View {
                         }
                         LinearGradient(
                             stops: [
-                                .init(color: .black.opacity(login && !wide ? 0.72 : 0.38), location: 0),
-                                .init(color: .black.opacity(login && !wide ? 0.64 : 0.19), location: 0.15),
+                                .init(color: .black.opacity(login ? 0.22 : 0.38), location: 0),
                                 .init(color: .clear, location: 0.3),
                                 .init(color: .black.opacity(0.08), location: 0.43),
                                 .init(color: .base.opacity(0.48), location: 0.62),
