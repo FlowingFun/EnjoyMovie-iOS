@@ -4,12 +4,16 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version
       - run: scripts/test.sh
+      - run: scripts/benchmark.sh
       - run: scripts/build-ipa.sh 1.0.0 "$GITHUB_RUN_NUMBER"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: EnjoyMovie-iOS-${{ github.run_number }}
           path: build/EnjoyMovie.ipa

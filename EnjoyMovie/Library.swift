@@ -29,7 +29,9 @@ struct Film: Identifiable {
     }
     init(_ row: Object) {
         var year = row.text("year").trimmingCharacters(in: .whitespaces)
-        if year.range(of: #"^\d{4}\s*[-–—~至]"#, options: .regularExpression) != nil { year = String(year.prefix(4)) }
+        if year.count > 4, year.range(of: #"^\d{4}\s*[-–—~至]"#, options: .regularExpression) != nil {
+            year = String(year.prefix(4))
+        }
         id = TitleKey(name: row.text("name"), year: year)
         data = (row["meta"] as? Object ?? [:]).merging(row) { _, b in b }
     }
@@ -154,6 +156,7 @@ struct Profile {
     private(set) var pending = [Field: [Any]]()
     private(set) var favorites = [Film]()
     private(set) var recent = [Film]()
+    private var favoriteIDs = Set<TitleKey>()
     private var clock = 0
     var unsent: [[Any]] { Array(pending.values) }
     init(_ server: [[Any]] = [], local: [[Any]] = []) {
@@ -167,18 +170,19 @@ struct Profile {
         return Field(id: TitleKey(name: name, year: year), name: field)
     }
     mutating func merge(_ changes: [[Any]], queue: Bool = false) {
-        var dirty = false
+        var dirty = Set<String>()
         for row in changes {
             guard let k = key(row), let stamp = row[4] as? Int, stamp > (rows[k]?[4] as? Int ?? 0) else { continue }
             clock = max(clock, stamp)
             rows[k] = row
             pending[k] = queue ? row : nil
-            dirty = dirty || ["fav", "recent"].contains(k.name)
+            dirty.insert(k.name)
+            if k.name == "fav" {
+                if row[3] is Object { favoriteIDs.insert(k.id) } else { favoriteIDs.remove(k.id) }
+            }
         }
-        if dirty {
-            favorites = list("fav")
-            recent = list("recent")
-        }
+        if dirty.contains("fav") { favorites = list("fav") }
+        if dirty.contains("recent") { recent = list("recent") }
     }
     private func list(_ name: String) -> [Film] {
         rows.filter { $0.key.name == name && $0.value[3] is Object }
@@ -194,9 +198,11 @@ struct Profile {
             ?? rows[Field(id: TitleKey(name: film.name, year: ""), name: field)]?[3]
     }
     func stamp(_ film: Film, _ field: String) -> Int { rows[Field(id: film.id, name: field)]?[4] as? Int ?? 0 }
-    func saved(_ film: Film) -> Bool { rows[Field(id: film.id, name: "fav")]?[3] is Object }
+    func saved(_ film: Film) -> Bool { favoriteIDs.contains(film.id) }
     func position(_ film: Film) -> Object { value(film, "pos") as? Object ?? [:] }
     mutating func set(_ film: Film, _ field: String, _ value: Any, _ now: Int) {
+        guard !film.name.isEmpty, film.name.count <= 160, film.year.count <= 20 else { return }
+        if field == "line", let line = value as? String, line.count > 200 { return }
         var row: [Any] = [film.name, film.year, field, value, max(now, clock + 1)]
         if let card = value as? Object, ["fav", "recent"].contains(field),
             (try? JSONSerialization.data(withJSONObject: [row]).count) ?? 0 > 2000
