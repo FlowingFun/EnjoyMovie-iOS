@@ -14,10 +14,14 @@ import Foundation
             let inputs = (0..<1000).map { i in Film(["name": "影片\(i*7919 % (count*2))", "year": "2024"]) }
             var baseline = [Double]()
             var indexed = [Double]()
-            for _ in 0..<9 {
+            for round in 0..<10 {
                 let (linear, expected) = measure { inputs.map { x in profile.favorites.contains { $0.id == x.id } } }
                 let (lookup, actual) = measure { inputs.map(profile.saved) }
                 precondition(expected == actual && actual.contains(true) && actual.contains(false))
+                for (i, hit) in actual.enumerated() {
+                    precondition(hit == ((i * 7919) % (count * 2) < count))
+                }
+                if round == 0 { continue }
                 baseline.append(linear)
                 indexed.append(lookup)
             }

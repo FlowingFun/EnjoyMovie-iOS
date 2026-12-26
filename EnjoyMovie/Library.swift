@@ -14,6 +14,21 @@ extension Dictionary where Key == String, Value == Any {
 struct TitleKey: Hashable {
     let name: String
     let year: String
+    // Reuse one process-local hash across catalog, favorites and progress.
+    // Always compare both fields on a hash match. Never persist this value.
+    private let cachedHash: Int
+    init(name: String, year: String) {
+        self.name = name
+        self.year = year
+        var hasher = Hasher()
+        hasher.combine(name)
+        hasher.combine(year)
+        cachedHash = hasher.finalize()
+    }
+    func hash(into hasher: inout Hasher) { hasher.combine(cachedHash) }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.cachedHash == rhs.cachedHash && lhs.name == rhs.name && lhs.year == rhs.year
+    }
 }
 
 struct Film: Identifiable {
