@@ -31,6 +31,9 @@ import Foundation
         precondition(Profile().position(film).isEmpty && !Profile().saved(film))
         restored.removeHistory(film, now: 15)
         precondition(restored.recent.isEmpty && restored.position(film).isEmpty && restored.saved(film))
+        precondition(preparationOrder([1, 3, 4, 5, 17, 41], current: 3, queued: 4) == [1, 5, 17, 41])
+        precondition(preparationOrder(Set(0..<500), current: 400, queued: 401).count == 8)
+        precondition(preparationOrder([20, 27, 48], current: 1, queued: 2) == [20, 27, 48])
         var routes = Routes()
         var row = film.data
         row["eps"] = [["第01集", "https://example.invalid/1.m3u8"], ["第03集", "https://example.invalid/3.m3u8"]]

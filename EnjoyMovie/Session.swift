@@ -28,7 +28,7 @@ import SwiftUI
     var playing: Film?
     @ObservationIgnored let primer = PlaybackPrimer()
     var details: Film? {
-        didSet { if oldValue?.id != details?.id { primer.discard() } }
+        didSet { if oldValue?.id != details?.id { primer.discard(unless: details?.id) } }
     }
     var settings = false
     var message = ""
@@ -166,7 +166,7 @@ import SwiftUI
         discovery = nil
         previewTheme = nil
         self.api = nil
-        primer.discard()
+        primer.reset()
         found.removeAll()
         queueURL = nil
         sending = false

@@ -167,3 +167,8 @@ func playbackTarget(_ fraction: Double, duration: Double) -> Double {
     guard fraction.isFinite, duration.isFinite, duration > 0 else { return 0 }
     return min(1, max(0, fraction)) * duration
 }
+
+func preparationOrder(_ visible: Set<Int>, current: Int, queued: Int?) -> [Int] {
+    let choices = visible.filter { $0 != current && $0 != queued }
+    return Array(choices.sorted { (abs($0 - current), $0) < (abs($1 - current), $1) }.prefix(8))
+}

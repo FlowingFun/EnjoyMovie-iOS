@@ -205,6 +205,10 @@ struct Spotlight: View {
     @State private var paused = false
     @State private var visible = true
     private var film: Film { Film.features[index] }
+    private var spotlight: Int {
+        !login && visible && phase == .active && app.playing == nil && app.details == nil &&
+            !app.settings && app.tab == 0 ? index : -1
+    }
     private var running: Bool {
         visible && !paused && phase == .active && app.playing == nil && !app.settings && app.details == nil
             && (login || app.tab == 0)
@@ -297,6 +301,13 @@ struct Spotlight: View {
             .onAppear { if reduce { paused = true } }
             .onChange(of: reduce) { _, enabled in if enabled { paused = true } }
             .observeSpotlightVisibility($visible)
+            .task(id: spotlight) {
+                guard spotlight >= 0 else { return }
+                await app.primer.prepare(film, session: app, home: true)
+            }
+            .onChange(of: phase) { _, state in
+                if !login && state == .background { app.primer.reset() }
+            }
             .task(id: running ? index : -1) {
                 guard running else { return }
                 do {

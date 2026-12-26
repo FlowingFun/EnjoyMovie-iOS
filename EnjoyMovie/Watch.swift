@@ -13,7 +13,9 @@ struct PlayerSurface: UIViewControllerRepresentable {
         view.canStartPictureInPictureAutomaticallyFromInline = true
         return view
     }
-    func updateUIViewController(_ view: AVPlayerViewController, context: Context) {}
+    func updateUIViewController(_ view: AVPlayerViewController, context: Context) {
+        if view.player !== player { view.player = player }
+    }
 }
 
 private func verifyPlaylist(_ stream: Stream) async throws {
@@ -30,10 +32,20 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     guard !lengths.isEmpty, digest == stream.health.text("timeline") else { throw URLError(.cannotDecodeContentData) }
 }
 
-// Only prime a title the viewer has opened. This lookup never fans out to providers.
+// One paused, silent queue shared by the visible spotlight and details. Never
+// activate the audio session, log a play or search remote providers here.
 @MainActor final class PlaybackPrimer {
     private let monitor = NWPathMonitor()
-    private var preview: (title: TitleKey, rows: [Object], date: Date, stream: Stream, asset: AVURLAsset)?
+    struct Preview {
+        let title: TitleKey
+        let rows: [Object]
+        let date: Date
+        let stream: Stream
+        let player: AVQueuePlayer
+    }
+    private var preview: Preview?
+    private var homeBudget = 2
+    private var generation = 0
     init() {
         monitor.pathUpdateHandler = { _ in }
         monitor.start(queue: DispatchQueue(label: "playback.path"))
@@ -44,16 +56,25 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         return path.status == .satisfied && !path.isExpensive && !path.isConstrained
             && !ProcessInfo.processInfo.isLowPowerModeEnabled && UIApplication.shared.applicationState == .active
     }
-    func discard() {
-        preview?.asset.cancelLoading()
+    func discard(unless title: TitleKey? = nil) {
+        generation += 1
+        if let title, preview?.title == title { return }
+        preview?.player.removeAllItems()
         preview = nil
     }
-    func prepare(_ film: Film, session: Session) async {
-        try? await Task.sleep(for: .milliseconds(150))
-        guard !Task.isCancelled, allowed, session.playing == nil, let api = session.api else { return }
+    func prepare(_ film: Film, session: Session, home: Bool = false) async {
+        if home && homeBudget == 0 { return }
+        let ticket = generation
+        func valid() -> Bool {
+            guard !Task.isCancelled, ticket == generation, allowed, session.playing == nil else { return false }
+            return home ? session.tab == 0 && session.details == nil && !session.settings : session.details?.id == film.id
+        }
+        do { try await Task.sleep(for: .milliseconds(home ? 220 : 100)) } catch { return }
+        guard valid(), let api = session.api else { return }
+        if let preview, preview.title == film.id, Date().timeIntervalSince(preview.date) < 60 { return }
         let query = ["q": String(film.name.prefix(60)), "year": film.year]
         guard let rows = try? await api.list("library", query: query), !Task.isCancelled,
-            session.api?.token == api.token, session.details?.id == film.id, session.playing == nil, allowed
+            session.api?.token == api.token, valid()
         else { return }
         let now = Date().timeIntervalSince1970
         var routes = Routes()
@@ -62,25 +83,38 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         let index = Int(session.profile.position(film).number("ep"))
         guard let stream = routes.candidate(index, excluding: [], now: now), stream.score(now) >= 0 else { return }
         do { try await verifyPlaylist(stream) } catch { return }
-        guard !Task.isCancelled, session.playing == nil, session.details?.id == film.id,
-            session.api?.token == api.token, allowed else { return }
-        let asset = AVURLAsset(url: stream.url)
-        preview = (film.id, rows, Date(), stream, asset)
-        _ = try? await asset.load(.isPlayable)
+        guard valid(), session.api?.token == api.token else { return }
+        if home { homeBudget = max(0, homeBudget - 1) }
+        let entry = AVPlayerItem(url: stream.url)
+        entry.preferredForwardBufferDuration = 1
+        let queue = AVQueuePlayer(items: [entry])
+        queue.actionAtItemEnd = .pause
+        queue.isMuted = true
+        queue.allowsExternalPlayback = false
+        preview = Preview(title: film.id, rows: rows, date: Date(), stream: stream, player: queue)
     }
-    func take(_ film: Film) -> (rows: [Object], stream: Stream, asset: AVURLAsset)? {
+    func reset() {
+        homeBudget = 2
+        discard()
+    }
+    func take(_ film: Film) -> Preview? {
+        generation += 1
         guard let preview, preview.title == film.id, Date().timeIntervalSince(preview.date) < 60 else {
             discard()
             return nil
         }
         self.preview = nil
-        return (preview.rows, preview.stream, preview.asset)
+        return preview
     }
 }
 
 @MainActor @Observable final class Playback {
-    let player = AVQueuePlayer()
-    @ObservationIgnored private var preview: (stream: Stream, asset: AVURLAsset)?
+    private(set) var player = AVQueuePlayer()
+    @ObservationIgnored private var preview: PlaybackPrimer.Preview?
+    @ObservationIgnored private var visibleEpisodes = Set<Int>()
+    @ObservationIgnored private var staged = [Int: (stream: Stream, asset: AVURLAsset, date: Date)]()
+    @ObservationIgnored private var warming = [Int: Task<Void, Never>]()
+    @ObservationIgnored private var checked = Set<URL>()
     @ObservationIgnored private var queued: (stream: Stream, item: AVPlayerItem)?
     @ObservationIgnored private var priming: Task<Void, Never>?
     init() {
@@ -145,7 +179,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
             params["refresh"] = "1"
         } else {
             let warm = app.primer.take(item)
-            if let warm { preview = (warm.stream, warm.asset) }
+            preview = warm
             routes.add(
                 (warm?.rows ?? []) + app.cachedRoutes(item), film: item, now: Date().timeIntervalSince1970,
                 preferred: preferred, aliases: app.catalog.aliases)
@@ -234,14 +268,16 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                 }
                 let delayed = started && waiting && Date().timeIntervalSince(waitingSince ?? Date()) >= 0.45
                 if buffering != delayed { buffering = delayed }
-                if started, priming == nil, film?.series == true, player.timeControlStatus == .playing,
+                if started, player.timeControlStatus == .playing, session?.primer.allowed == true,
                     let item = player.currentItem, item.isPlaybackLikelyToKeepUp,
                     item.loadedTimeRanges.contains(where: {
                         let range = $0.timeRangeValue
                         return range.start.seconds <= seconds && range.end.seconds >= seconds + 3
                     }) {
-                    prepareNext(item)
+                    if film?.series == true && priming == nil { prepareNext(item) }
+                    prepareVisible()
                 }
+                if delayed || session?.primer.allowed != true { cancelVisible() }
                 if queued != nil && (session?.primer.allowed != true || delayed) {
                     if let queued { player.remove(queued.item) }
                     queued = nil
@@ -254,6 +290,47 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                 if wait.expired(waiting: waiting, alternative: waiting && candidate != nil) {
                     failed()
                     return
+                }
+            }
+        }
+    }
+    // Other choices need only a verified AVURLAsset. Cap concurrent requests
+    // and retained assets independently of season length.
+    func visibility(_ index: Int, visible: Bool) {
+        if visible { visibleEpisodes.insert(index) } else { visibleEpisodes.remove(index) }
+    }
+    private func cancelVisible() {
+        for task in warming.values { task.cancel() }
+        warming.removeAll()
+        for slot in staged.values { slot.asset.cancelLoading() }
+        staged.removeAll()
+    }
+    private func prepareVisible() {
+        guard !visibleEpisodes.isEmpty || !staged.isEmpty else { return }
+        let now = Date()
+        let order = preparationOrder(visibleEpisodes, current: episode, queued: next)
+        for (index, slot) in staged where !order.contains(index) || now.timeIntervalSince(slot.date) > 300 {
+            slot.asset.cancelLoading()
+            staged[index] = nil
+            warming[index]?.cancel()
+            warming[index] = nil
+        }
+        for index in order where staged[index] == nil && warming[index] == nil {
+            guard warming.count < 2, checked.count < 24 else { break }
+            guard let stream = routes.candidate(index, excluding: [], now: now.timeIntervalSince1970),
+                stream.score(now.timeIntervalSince1970) >= 0, checked.insert(stream.url).inserted else { continue }
+            warming[index] = Task { [weak self] in
+                defer { if !Task.isCancelled { self?.warming[index] = nil } }
+                do {
+                    try await verifyPlaylist(stream)
+                    guard !Task.isCancelled, self?.session?.primer.allowed == true,
+                        self?.visibleEpisodes.contains(index) == true else { return }
+                    let asset = AVURLAsset(url: stream.url)
+                    self?.staged[index] = (stream, asset, Date())
+                    let playable = try await asset.load(.isPlayable)
+                    if !playable && !Task.isCancelled { self?.staged[index] = nil }
+                } catch {
+                    if !Task.isCancelled { self?.staged[index] = nil }
                 }
             }
         }
@@ -284,9 +361,25 @@ private func verifyPlaylist(_ stream: Stream) async throws {
             else { return nil }
             return candidate.item
         }
-        let asset = preview.flatMap { $0.stream.matchesPrepared(stream, now: now) ? $0.asset : nil }
+        let ready = preview.flatMap { slot -> AVQueuePlayer? in
+            guard slot.stream.matchesPrepared(stream, now: now), let item = slot.player.currentItem,
+                item.status != .failed else { return nil }
+            return slot.player
+        }
+        let asset = staged.removeValue(forKey: episode).flatMap { slot -> AVURLAsset? in
+            guard slot.stream.matchesPrepared(stream, now: now), Date().timeIntervalSince(slot.date) < 300
+            else { return nil }
+            return slot.asset
+        }
+        warming.removeValue(forKey: episode)?.cancel()
         preview = nil
         clear(advance: ahead != nil)
+        if let ready {
+            player = ready
+            player.isMuted = false
+            player.allowsExternalPlayback = true
+        }
+        let preparedItem = ahead ?? ready?.currentItem
         active = stream
         tried.insert(stream.url)
         busy = true
@@ -294,15 +387,15 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         monitor()
         attempt = Task { [weak self] in
             do {
-                if ahead == nil && asset == nil { try await verifyPlaylist(stream) }
+                if preparedItem == nil && asset == nil { try await verifyPlaylist(stream) }
                 try Task.checkCancellation()
                 guard let self else { return }
                 let audio = AVAudioSession.sharedInstance()
                 try? audio.setCategory(.playback, mode: .moviePlayback)
                 try? audio.setActive(true)
-                let item = ahead ?? AVPlayerItem(asset: asset ?? AVURLAsset(url: stream.url))
+                let item = preparedItem ?? AVPlayerItem(asset: asset ?? AVURLAsset(url: stream.url))
                 item.preferredForwardBufferDuration = 2
-                if ahead == nil { player.insert(item, after: nil) }
+                if preparedItem == nil { player.insert(item, after: nil) }
                 let subtitles = AVPlayerMediaSelectionCriteria(
                     preferredLanguages: ["zh-Hans", "zh-Hant", "zh"], preferredMediaCharacteristics: nil)
                 player.setMediaSelectionCriteria(subtitles, forMediaCharacteristic: .legible)
@@ -419,6 +512,8 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     }
     func stop() {
         run = UUID()
+        cancelVisible()
+        checked.removeAll()
         preview = nil
         save()
         clear()
@@ -648,6 +743,7 @@ struct Episodes: View {
                     .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44).chip(
                         ep == model.episode ? app.palette.light : nil)
                     .accessibilityAddTraits(ep == model.episode ? .isSelected : [])
+                    .modifier(EpisodeVisibility(model: model, index: ep))
             }
         }
         if items.count > 8 {
@@ -659,6 +755,20 @@ struct Episodes: View {
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                 }.foregroundStyle(app.palette.light).font(.system(size: 13)).frame(maxWidth: .infinity, minHeight: 40)
             }.padding(.top, 6)
+        }
+    }
+}
+
+private struct EpisodeVisibility: ViewModifier {
+    let model: Playback
+    let index: Int
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.onScrollVisibilityChange(threshold: 0.35) { model.visibility(index, visible: $0) }
+                .onDisappear { model.visibility(index, visible: false) }
+        } else {
+            content.onAppear { model.visibility(index, visible: true) }
+                .onDisappear { model.visibility(index, visible: false) }
         }
     }
 }

@@ -19,7 +19,7 @@ struct Transport: View {
     @Binding var full: Bool
     @State private var visible = true
     @State private var hideAt = Date.distantFuture
-    @State private var observer: Any?
+    @State private var observer: (AVPlayer, Any)?
     @State private var buffered = 0.0
     @State private var pending: UUID?
     @State private var feedback = ""
@@ -193,14 +193,16 @@ struct Transport: View {
             audio = a
             subtitles = s
         }
-        .onAppear {
-            guard observer == nil else { return }
-            observer = player.addPeriodicTimeObserver(
+        .onChange(of: ObjectIdentifier(player), initial: true) { _, _ in
+            if let observer { observer.0.removeTimeObserver(observer.1) }
+            let owner = player
+            let token = owner.addPeriodicTimeObserver(
                 forInterval: CMTime(seconds: 0.4, preferredTimescale: 600), queue: .main
             ) { _ in MainActor.assumeIsolated { update() } }
+            observer = (owner, token)
         }
         .onDisappear {
-            if let observer { player.removeTimeObserver(observer) }
+            if let observer { observer.0.removeTimeObserver(observer.1) }
             observer = nil
         }
         .onChange(of: paused) { _, _ in show(2); update() }
