@@ -9,7 +9,7 @@ phones=[d for family,items in json.load(sys.stdin)["devices"].items() if "iOS" i
 print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
     xcrun simctl boot "$device" || true
 fi
-for rev in 3a667cf95f34844dd051e0463a0a545f1727ff1c e7ac3f8c0d9cebdd74f8bc8dc981622533efbbde; do
+for rev in e7ac3f8c0d9cebdd74f8bc8dc981622533efbbde 384a1fa429721bb4dc23b2149036b865bf2aadd8; do
     work=$(mktemp -d "$PWD/build/probe.XXXXXX")
     git archive "$rev" EnjoyMovie.xcodeproj EnjoyMovie | tar -xf - -C "$work"
     python3 scripts/gallery/prepare.py "$work"
