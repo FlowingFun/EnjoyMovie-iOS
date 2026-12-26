@@ -42,7 +42,7 @@ import SwiftUI
             }
         }
         if page == "details" { app.details = titles[1] }
-        if page == "watch" || page == "cinema" { app.playing = titles[1] }
+        if ["watch", "cinema", "paused"].contains(page) { app.playing = titles[1] }
         if page == "episodes" { app.playing = titles[10] }
         return app
     }
@@ -55,6 +55,6 @@ import SwiftUI
         row["eps"] = (1...count).map { ["第\($0)集","https://example.invalid/\($0).m3u8"] }
         model.routes.add([row],film:film,now:0,preferred:"")
         model.active = model.choices.first
-        model.busy = true
+        model.busy = screen != "paused"
     }
 }

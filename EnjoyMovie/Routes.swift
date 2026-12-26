@@ -151,3 +151,15 @@ struct PlaybackWait {
         return ticks >= (alternative ? 16 : 32)
     }
 }
+
+func playbackClock(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds > 0, seconds < Double(Int.max) else { return "00:00" }
+    let value = Int(seconds)
+    let minutes = String(format: "%02d:%02d", value / 60 % 60, value % 60)
+    return value < 3600 ? minutes : String(format: "%02d:", value / 3600) + minutes
+}
+
+func playbackTarget(_ fraction: Double, duration: Double) -> Double {
+    guard fraction.isFinite, duration.isFinite, duration > 0 else { return 0 }
+    return min(1, max(0, fraction)) * duration
+}

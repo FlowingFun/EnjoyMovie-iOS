@@ -35,6 +35,8 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     var episode = 0
     var active: Stream?
     var busy = true
+    private(set) var buffering = false
+    private(set) var paused = false
     var error = ""
     var info: Object = [:]
     private var tried = Set<URL>()
@@ -43,7 +45,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     private var target = 0.0
     private var recovering = false
     private var started = false
-    private var finished = false
+    private(set) var finished = false
     private var searching = true
     private var film: Film?
     private weak var session: Session?
@@ -129,6 +131,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     }
     func select(_ index: Int) {
         guard film != nil, session != nil else { return }
+        if index == episode && !finished && active != nil { return }
         let at = index == episode && !finished ? seconds : 0
         save()
         clear()
@@ -138,17 +141,45 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         target = at
         choose()
     }
+    func prepareSeek() {
+        if finished {
+            finished = false
+            monitor()
+        }
+    }
+    func resume(at speed: Float) {
+        if finished {
+            prepareSeek()
+            player.seek(to: .zero, completionHandler: { _ in })
+        }
+        player.playImmediately(atRate: speed)
+    }
+
     // Independent from the loading task, so a stalled playlist check or initial
     // seek is covered too. Only the current attempt may advance the queue.
     private func monitor() {
+        watchdog?.cancel()
         watchdog = Task { [weak self] in
             var wait = PlaybackWait()
+            var lastSave = Date()
+            var waitingSince: Date?
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard !Task.isCancelled, let self, active != nil, !finished else { return }
                 let waiting =
                     UIApplication.shared.applicationState == .active
                     && (!prepared || player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+                if waiting {
+                    if waitingSince == nil { waitingSince = Date() }
+                } else {
+                    waitingSince = nil
+                }
+                let delayed = started && waiting && Date().timeIntervalSince(waitingSince ?? Date()) >= 0.45
+                if buffering != delayed { buffering = delayed }
+                if player.timeControlStatus == .playing && Date().timeIntervalSince(lastSave) >= 10 {
+                    save()
+                    lastSave = Date()
+                }
                 if wait.expired(waiting: waiting, alternative: waiting && candidate != nil) {
                     failed()
                     return
@@ -177,8 +208,18 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                 let subtitles = AVPlayerMediaSelectionCriteria(
                     preferredLanguages: ["zh-Hans", "zh-Hant", "zh"], preferredMediaCharacteristics: nil)
                 player.setMediaSelectionCriteria(subtitles, forMediaCharacteristic: .legible)
-                var lastSave = Date()
-                while !Task.isCancelled {
+                // Coalesce notifications, not playback time. The watchdog still covers
+                // an unresponsive playlist or seek independently of these events.
+                let (events, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+                let status = item.observe(\.status, options: [.initial, .new]) { _, _ in _ = signal.yield(()) }
+                let state = player.observe(\.timeControlStatus, options: [.new]) { _, _ in _ = signal.yield(()) }
+                defer {
+                    status.invalidate()
+                    state.invalidate()
+                    signal.finish()
+                }
+                for await _ in events {
+                    guard !Task.isCancelled, player.currentItem === item else { return }
                     if item.status == .failed { throw URLError(.cannotDecodeContentData) }
                     if item.status == .readyToPlay && !prepared {
                         let offset = playbackOffset(target, duration: item.duration.seconds, recovering: recovering)
@@ -194,8 +235,15 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                         prepared = true
                         player.play()
                     }
+                    guard prepared else { continue }
+                    let isPaused = player.timeControlStatus == .paused
+                    if paused != isPaused {
+                        paused = isPaused
+                        if paused { save() }
+                    }
                     if player.timeControlStatus == .playing {
-                        busy = false
+                        if busy { busy = false }
+                        if buffering { buffering = false }
                         if !started {
                             started = true
                             app.change(film, "recent", film.card)
@@ -205,14 +253,10 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                                     stream, api: api, event: "play", width: Int(size.width), height: Int(size.height))
                             }
                         }
-                        if Date().timeIntervalSince(lastSave) > 10 {
-                            save()
-                            lastSave = Date()
-                        }
-                    } else if prepared && player.timeControlStatus == .paused {
+                    } else if isPaused {
                         busy = false
+                        buffering = false
                     }
-                    try await Task.sleep(for: .milliseconds(500))
                 }
             } catch {
                 if !Task.isCancelled { self?.failed() }
@@ -239,6 +283,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     func ended() {
         guard let session, let film else { return }
         finished = true
+        buffering = false
         if let next, session.prefs.flag("autoplay") { select(next) } else { session.change(film, "pos", NSNull()) }
     }
     func save() {
@@ -256,6 +301,8 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         watchdog?.cancel()
         watchdog = nil
         prepared = false
+        paused = false
+        buffering = false
         attempt?.cancel()
         attempt = nil
         player.pause()
@@ -302,6 +349,7 @@ struct Watch: View {
     @State private var retry = 0
     @State private var expanded = false
     @State private var cinema = false
+    @State private var related = [Film]()
     @GestureState private var offset: CGFloat = 0
     @Binding var full: Bool
     private var identity: some View {
@@ -356,7 +404,7 @@ struct Watch: View {
                         Episodes(model: model, series: film.series)
                     }
                 }.padding(20).padding(.bottom, 10)
-                Rail(title: "更多推荐", items: app.catalog.related(film))
+                Rail(title: "更多推荐", items: related)
             }.padding(.bottom, 100)
         }
     }
@@ -366,10 +414,12 @@ struct Watch: View {
                 ZStack {
                     PlayerSurface(player: model.player)
                     if model.busy || !model.error.isEmpty {
-                        Artwork(film: film, wide: true, large: true, fit: true).overlay(.black.opacity(0.44))
-                        if model.busy {
-                            BufferingMark()
-                        }
+                        Artwork(film: film, wide: true, large: true)
+                            .overlay(LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.64)],
+                                startPoint: .top, endPoint: .bottom))
+                    }
+                    if model.error.isEmpty && (model.busy || model.buffering) {
+                        BufferingMark().allowsHitTesting(false)
                     }
                     if !model.error.isEmpty {
                         VStack(spacing: 12) {
@@ -417,6 +467,13 @@ struct Watch: View {
                     })
             }
         }
+        .task(id: app.catalog.revision) {
+            let source = app.catalog
+            let item = film
+            let rows = await Task.detached(priority: .utility) { source.related(item) }.value
+            guard !Task.isCancelled else { return }
+            related = rows
+        }
         .task(id: retry) { await model.load(film, app: app, retry: retry > 0) }
         .task {
             if let details = try? await app.api?.object("details", query: ["name": film.name, "year": film.year]) {
@@ -446,7 +503,7 @@ struct Episodes: View {
         let selected = cut.isEmpty ? routes.issues[model.episode]?.edition ?? editions.first ?? "" : cut
         let items = routes.episodes.filter { routes.issues[$0]?.edition ?? "" == selected }
         let index = items.firstIndex(of: model.episode) ?? 0
-        let first = expanded ? 0 : max(0, index - 7)
+        let first = expanded || index < 8 ? 0 : min(index - 3, max(0, items.count - 8))
         let visible = Array(items.dropFirst(first).prefix(expanded ? items.count : 8))
         HStack(spacing: 9) {
             Text(series ? "选集" : editions.isEmpty ? "播放内容" : "选期").font(.system(size: 17, weight: .bold))
@@ -455,8 +512,10 @@ struct Episodes: View {
             }
             Spacer()
             if let next = model.next {
-                Button("下一集") { model.select(next) }.font(.system(size: 13, weight: .semibold)).foregroundStyle(
-                    app.palette.light)
+                Button { model.select(next) } label: {
+                    Label("下一集", systemImage: "forward.end.fill")
+                        .font(.system(size: 13, weight: .medium)).frame(minHeight: 44)
+                }.foregroundStyle(app.palette.light)
             }
         }.frame(height: 40).padding(.top, 10).padding(.bottom, 8)
         if editions.count > 1 {
@@ -481,6 +540,7 @@ struct Episodes: View {
                 Button(title.isEmpty ? String(ep + 1) : title) { model.select(ep) }
                     .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44).chip(
                         ep == model.episode ? app.palette.light : nil)
+                    .accessibilityAddTraits(ep == model.episode ? .isSelected : [])
             }
         }
         if items.count > 8 {

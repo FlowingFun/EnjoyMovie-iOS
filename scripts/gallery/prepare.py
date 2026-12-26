@@ -46,6 +46,16 @@ edit("Watch","private var film: Film?","var film: Film?")
 edit("Watch",'var cinema = false','var cinema = Gallery.screen == "cinema"')
 edit("Watch",'await model.load(film, app: app, retry: retry > 0)','Gallery.simulate(model,film)')
 edit("Service",'let data = try await fetch(path, query: query, body: body)','if path == "details" { return [:] }\n        let data = try await fetch(path, query: query, body: body)')
+# Gallery-only paused frame for reviewing transport placement without media access.
+edit("Watch", "if model.busy || !model.error.isEmpty", 'if Gallery.screen == "paused" || model.busy || !model.error.isEmpty')
+edit("Transport", "model.paused || model.finished", 'Gallery.screen == "paused" || model.paused || model.finished')
+edit("Transport", "buffered = 0\n            update()", """buffered = 0
+            if Gallery.screen == "paused" {
+                time = 3014
+                duration = 9960
+                buffered = 4300
+            }
+            update()""")
 art=root/'Design.swift'
 s=art.read_text()
 art.write_text(s[:s.index('actor ArtworkCache')]+'''

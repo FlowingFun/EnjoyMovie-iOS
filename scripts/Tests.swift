@@ -61,6 +61,13 @@ import Foundation
         precondition(playbackOffset(122, duration: 120, recovering: true) == 119.75)
         precondition(playbackOffset(24, duration: .nan, recovering: true) == 24)
         precondition(playbackOffset(.nan, duration: 120, recovering: true) == 0)
+        precondition(playbackClock(3599.9) == "59:59")
+        precondition(playbackClock(3600.2) == "01:00:00")
+        precondition(playbackClock(.infinity) == "00:00")
+        precondition(playbackTarget(0.5, duration: 90) == 45)
+        precondition(playbackTarget(-1, duration: 10) == 0)
+        precondition(playbackTarget(1.1, duration: 10) == 10)
+        precondition(playbackTarget(.nan, duration: 90) == 0)
         var wait = PlaybackWait()
         for _ in 1...15 { precondition(!wait.expired(waiting: true, alternative: true)) }
         precondition(!wait.expired(waiting: false, alternative: true))
