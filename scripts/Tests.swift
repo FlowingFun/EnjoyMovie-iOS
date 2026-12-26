@@ -105,6 +105,39 @@ import Foundation
         }
         precondition(Film.features[0].portrait == "art/103.webp?v=1")
         precondition(doc.portrait.isEmpty)
+        var sample = Profile()
+        var reference = Profile()
+        let titles = [film, doc, domestic]
+        for i in 0..<120 {
+            let item = titles[i % titles.count]
+            let field = i % 2 == 0 ? "fav" : "recent"
+            let update: Any = i % 5 == 0 ? NSNull() : item.card as Any
+            sample.set(item, field, update, i + 1)
+            reference.merge([[item.name, item.year, field, update, i + 1]], queue: true)
+            precondition(sample.favorites.map(\.id) == reference.favorites.map(\.id))
+            precondition(sample.recent.map(\.id) == reference.recent.map(\.id))
+            precondition(sample.saved(item) == reference.saved(item))
+            precondition(sample.unsent.count == reference.unsent.count)
+        }
+        let oldIndex = library.shelves
+        library.add([Film(["name": "新片", "genre":"纪录", "kind":"电影"])])
+        precondition(oldIndex.list("电影", filter:"纪录").count == 1)
+        precondition(library.shelves.list("电影", filter:"纪录").count == 2)
+        let selection = HomeSelection()
+        var viewer = Profile()
+        let featured = Film.features[0]
+        let picks = Catalog(["picks": [featured.data, domestic.data]])
+        precondition(selection.read(picks, viewer, personalized: true).recommended.first?.id == featured.id)
+        viewer.set(featured, "fav", featured.card, 5)
+        precondition(selection.read(picks, viewer, personalized: true).recommended.isEmpty)
+        let revision = viewer.listRevision
+        viewer.set(featured, "pos", ["time": 1], 6)
+        precondition(viewer.listRevision == revision)
+        precondition(selection.read(picks, viewer, personalized: false).recommended.count == 1)
+        precondition(selection.read(picks, viewer, personalized: true).recommended.isEmpty)
+        viewer.merge([[featured.name, featured.year, "fav", NSNull(), 7]])
+        precondition(selection.read(picks, viewer, personalized: true).recommended.count == 1)
+        precondition(selection.read(Catalog(), viewer, personalized: true).series.isEmpty)
         print("Profile, bootstrap, episode, edition and route checks passed")
     }
 }

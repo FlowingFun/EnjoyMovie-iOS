@@ -218,11 +218,18 @@ struct ShelfIndex {
         ("国产", ["国产", "内地", "大陆"]), ("欧美", ["欧美", "美国", "英国", "美剧", "英剧"]),
         ("日韩", ["日韩", "韩国", "日本", "韩剧", "日剧"]), ("港台", ["港澳", "香港", "台湾"]), ("动漫", ["动漫"]),
     ]
+    // A new index owns its own cache. Only requested genres keep a filtered array.
+    private final class Matches {
+        let items: [Film]
+        init(_ items: [Film]) { self.items = items }
+    }
+    private let genres = NSCache<NSString, Matches>()
     private var movies = [Film]()
     private var series = [Film]()
     private var tags = [String: [Film]]()
     var regions: [String] { Self.regions.map { $0.0 }.filter { tags[$0] != nil } }
     init(_ all: [Film] = []) {
+        genres.countLimit = 9
         for film in all {
             if film.kind == "电影" {
                 movies.append(film)
@@ -238,11 +245,40 @@ struct ShelfIndex {
     func list(_ kind: String, filter: String = "全部") -> [Film] {
         if kind == "剧集" { return filter == "全部" ? series : tags[filter] ?? [] }
         if filter == "全部" { return movies }
+        if let hit = genres.object(forKey: filter as NSString) { return hit.items }
         let words = filter == "纪录" ? ["纪录", "记录"] : [filter]
-        return movies.filter { film in
+        let result = movies.filter { film in
             let labels = film.genre + film.data.text("country")
             return words.contains(where: labels.contains)
         }
+        genres.setObject(Matches(result), forKey: filter as NSString)
+        return result
+    }
+}
+
+// One entry per session. Progress writes and sync acknowledgements do not
+// change recommendation inputs. A new catalog or profile always gets a new key.
+final class HomeSelection {
+    struct Rails {
+        let recommended: [Film]
+        let series: [Film]
+        let personalized: Bool
+    }
+    private struct Key: Equatable {
+        let catalog: UUID
+        let seeds: UUID?
+    }
+    private var last: (Key, Rails)?
+    func read(_ catalog: Catalog, _ profile: Profile, personalized: Bool) -> Rails {
+        let key = Key(catalog: catalog.revision, seeds: personalized ? profile.listRevision : nil)
+        if let (saved, rails) = last, saved == key { return rails }
+        let seeds = personalized ? profile.recent + profile.favorites : []
+        let recommended = catalog.suggested(seeds)
+        let shown = Set(recommended.map(\.id))
+        let series = catalog.picks.filter { $0.series && !shown.contains($0.id) }
+        let rails = Rails(recommended: recommended, series: series, personalized: !seeds.isEmpty)
+        last = (key, rails)
+        return rails
     }
 }
 
@@ -255,6 +291,7 @@ struct Profile {
     private(set) var pending = [Field: [Any]]()
     private(set) var favorites = [Film]()
     private(set) var recent = [Film]()
+    private(set) var listRevision = UUID()
     private var favoriteIDs = Set<TitleKey>()
     private var clock = 0
     var unsent: [[Any]] { Array(pending.values) }
@@ -280,6 +317,7 @@ struct Profile {
                 if row[3] is Object { favoriteIDs.insert(k.id) } else { favoriteIDs.remove(k.id) }
             }
         }
+        if !dirty.isDisjoint(with: ["fav", "recent"]) { listRevision = UUID() }
         if dirty.contains("fav") { favorites = list("fav") }
         if dirty.contains("recent") { recent = list("recent") }
     }
@@ -308,7 +346,34 @@ struct Profile {
         {
             row[3] = ["kind": card.text("kind"), "pic": ""]
         }
-        merge([row], queue: true)
+        guard field == "fav" || field == "recent", let stamp = row[4] as? Int, stamp > clock else {
+            merge([row], queue: true)
+            return
+        }
+        // Local stamps advance beyond every merged row, so the only possible
+        // insertion point is the front. Remote batches still use timestamp order.
+        let k = Field(id: film.id, name: field)
+        let replacing = rows[k]?[3] is Object
+        clock = stamp
+        rows[k] = row
+        pending[k] = row
+        listRevision = UUID()
+        var replacement: Film?
+        if var card = row[3] as? Object {
+            card["name"] = film.name
+            card["year"] = film.year
+            replacement = Film(card)
+        }
+        func update(_ list: inout [Film]) {
+            if replacing, let i = list.firstIndex(where: { $0.id == film.id }) { list.remove(at: i) }
+            if let replacement { list.insert(replacement, at: 0) }
+        }
+        if field == "fav" {
+            update(&favorites)
+            if replacement == nil { favoriteIDs.remove(k.id) } else { favoriteIDs.insert(k.id) }
+        } else {
+            update(&recent)
+        }
     }
     mutating func removeHistory(_ film: Film?, now: Int) {
         let changes: [[Any]] = rows.compactMap { k, row in

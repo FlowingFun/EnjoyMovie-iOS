@@ -349,18 +349,17 @@ private struct SlideTrack: View {
 }
 
 struct HomeRails: View {
+    @State private var selection = HomeSelection()
     @Environment(Session.self) var app
     var body: some View {
         let recent = app.profile.recent
         let favorites = app.profile.favorites
-        let seeds = app.prefs.flag("personalized") ? recent + favorites : []
-        let recs = app.catalog.suggested(seeds)
-        let shown = Set(recs.map(\.id))
+        let rails = selection.read(app.catalog, app.profile, personalized: app.prefs.flag("personalized"))
         if app.prefs.flag("show_resume") {
             Rail(title: "继续观看", items: recent.filter { !app.profile.position($0).isEmpty }, wide: true)
         }
-        Rail(title: seeds.isEmpty ? "高分精选" : "为你推荐", items: recs)
-        Rail(title: "高分剧集", items: app.catalog.picks.filter { $0.series && !shown.contains($0.id) })
+        Rail(title: rails.personalized ? "为你推荐" : "高分精选", items: rails.recommended)
+        Rail(title: "高分剧集", items: rails.series)
         Rail(title: "电影 TOP 10", items: [4, 1, 2, 3, 0, 6, 8, 5, 7, 9].map { Film.classics[$0] })
         Rail(title: "我的收藏", items: favorites)
         Rail(title: "豆瓣 TOP 200", items: Array(app.catalog.top.prefix(20)))

@@ -18,7 +18,7 @@ SwiftUI 原生客户端，支持 iOS 17 及以上版本的 iPhone 和 iPad。使
 使用 Xcode 26 打开 `EnjoyMovie.xcodeproj`，选择 EnjoyMovie 和目标设备。真机调试需设置开发团队和可用的 Bundle ID。也可在 Mac 的项目根目录运行以下命令生成无签名包。
 
 ```sh
-scripts/build-ipa.sh 1.4.4 1
+scripts/build-ipa.sh 1.4.5 1
 ```
 
 输出为 `build/EnjoyMovie.ipa`。可选环境变量 `ENJOYMOVIE_API_BASE_URL` 会把地址写入包内，仅适合个人本地构建。GitHub Actions 的 iOS 工作流会将未签名 IPA 作为构建产物保留 14 天。下载后须使用自己的签名安装。
@@ -36,3 +36,5 @@ scripts/gallery.sh
 手动运行 GitHub Actions 工作流或推送到 `codex/ios-*` 分支会额外生成模拟器截图。截图脚本需要 Xcode 和 iPhone 模拟器。它在临时工程中生成示例账号和几何图案，按 `scripts/gallery/pages.txt` 输出 29 个页面和状态的截图到 `build/screens`，不访问实际服务。正式包使用真实服务器提供的图片。
 
 真机验收时在同一部设备、同一 Wi-Fi 和同一账号下分别测试 Safari 和 Release 包。分开记录冷启动到可交互、搜索到首条结果、点击播放到首帧、滚动掉帧与内存峰值。每种场景区分冷缓存与热缓存，重复至少 10 次，记录中位数和第 95 百分位数。检查换线、换集、退后台、切换账号和不同屏幕安全区。
+
+交互基准使用 600 条模拟片目和 1500 条收藏，预热 2 次后统计 50 次的中位数和 P95。分别计量片单索引构建、已访问分类的选取、单条收藏增删、首页已有推荐的读取。测试仅计 Swift 数据处理时间，不含磁盘、网络、SwiftUI 渲染和动画。若需复测 1.4.4，可将该版本的 Library.swift 与当前 scripts/InteractionBenchmark.swift 一同使用 swiftc -O -D BASELINE 编译。
