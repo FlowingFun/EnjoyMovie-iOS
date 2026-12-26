@@ -3,6 +3,7 @@ import SwiftUI
 
 struct Settings: View {
     @Environment(Session.self) var app
+    @State private var fittedHeight: CGFloat = 640
     @State private var tab = 0
     @State private var draft: Object = [:]
     @State private var page = ""
@@ -30,8 +31,8 @@ struct Settings: View {
     var body: some View {
         GeometryReader { geo in
             let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
-            let height = min(740, geo.size.height + geo.safeAreaInsets.bottom - 14, max(screen * 0.88, 642))
-            let bottom = max(18, geo.safeAreaInsets.bottom)
+            let height = min(fittedHeight, geo.size.height + geo.safeAreaInsets.bottom - 16, 780)
+            let bottom = max(22, geo.safeAreaInsets.bottom - 6)
             ZStack(alignment: .bottom) {
                 Color.black.opacity(0.39).ignoresSafeArea().onTapGesture { close() }
                 ScrollView {
@@ -48,15 +49,28 @@ struct Settings: View {
                         default: preferences(screen)
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: max(0, height - bottom - 1), alignment: .topLeading)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(.horizontal, 21).padding(.bottom, bottom).padding(.top, 1)
+                    .onGeometryChange(for: CGFloat.self) {
+                        ceil($0.size.height)
+                    } action: { value in
+                        if value > 0 { fittedHeight = value }
+                    }
                 }
-                .id(page).scrollDismissesKeyboard(.interactively)
+                .id(page).scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
                 .frame(maxWidth: 620).frame(height: max(1, height))
                 .overlay(alignment: .top) { grip }
+                .overlay(alignment: .topTrailing) {
+                    Button(action: close) {
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                            .frame(width: 34, height: 34).background(.white.opacity(0.095), in: Circle())
+                            .frame(width: 44, height: 44).contentShape(Circle())
+                    }.accessibilityLabel("关闭设置").padding(.trailing, 14).padding(.top, 23)
+                }
                 .glassPanel(36, interactive: false, tint: app.palette.accent.opacity(0.12))
                 .background { backdrop.clipShape(RoundedRectangle(cornerRadius: 36)) }
                 .padding(.horizontal, 9)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: fittedHeight)
                 .offset(y: max(0, geo.safeAreaInsets.bottom - 12) + pull)
                 .disabled(busy)
             }
@@ -78,15 +92,15 @@ struct Settings: View {
     }
     private var backdrop: some View {
         ZStack(alignment: .top) {
-            Color.base.opacity(0.62)
+            Color.base.opacity(0.77)
             RadialGradient(
-                colors: [app.palette.accent.opacity(0.37), .clear],
+                colors: [app.palette.accent.opacity(0.22), .clear],
                 center: .topTrailing, startRadius: 0, endRadius: 400)
         }.allowsHitTesting(false)
     }
     private var subheading: some View {
         Text(page).font(.system(size: 22, weight: .semibold, design: .serif)).frame(maxWidth: .infinity).frame(
-            height: 54
+            height: 44
         )
         .overlay(alignment: .leading) {
             Button {
@@ -94,7 +108,7 @@ struct Settings: View {
             } label: {
                 Image(systemName: "chevron.left").frame(width: 44, height: 44).glassPanel(22)
             }.accessibilityLabel("返回")
-        }.padding(.top, 26).padding(.bottom, 14)
+        }.padding(.top, 23).padding(.bottom, 14)
     }
     func open(_ destination: String) {
         logout = false
@@ -129,12 +143,14 @@ struct Settings: View {
         Binding(get: { draft.flag(key) }, set: { draft[key] = $0 })
     }
     @ViewBuilder private func preferences(_ screen: CGFloat) -> some View {
-        Text("个人设置").font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity).padding(.top, 33)
+        Text("个人设置").font(.system(size: 20, weight: .semibold, design: .serif)).frame(
+            maxWidth: .infinity, minHeight: 44
+        ).padding(.top, 23)
         Button {
             open("我的账号")
         } label: {
             HStack(spacing: 12) {
-                Avatar(size: 60)
+                Avatar(size: 54)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(app.user.text("username")).font(.system(size: 23, weight: .semibold, design: .serif))
                         .lineLimit(1)
@@ -144,7 +160,7 @@ struct Settings: View {
                 Text("我的账号").font(.system(size: 13))
                 Image(systemName: "chevron.right").font(.caption2)
             }.contentShape(Rectangle())
-        }.padding(.top, 14).padding(.bottom, 22)
+        }.padding(.top, 9).padding(.bottom, 20)
         let labels = ["影院主题", "观影偏好"] + (app.user.flag("admin") ? ["用户管理"] : [])
         HStack(spacing: 4) {
             ForEach(labels.indices, id: \.self) { i in
@@ -155,11 +171,11 @@ struct Settings: View {
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .foregroundStyle(tab == i ? Color.white : Color.white.opacity(0.70))
                         .background(
-                            tab == i ? app.palette.accent.opacity(0.33) : .clear, in: Capsule()
+                            tab == i ? app.palette.accent.opacity(0.26) : .clear, in: Capsule()
                         )
                 }
             }
-        }.padding(4).glassPanel(24, interactive: false).padding(.bottom, 22)
+        }.padding(4).background(.black.opacity(0.23), in: Capsule()).padding(.bottom, 20)
         if tab == 0 {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -188,19 +204,22 @@ struct Settings: View {
                 }
             }
         } else if tab == 1 {
-            VStack(spacing: 12) {
+            VStack(spacing: 0) {
                 preference("自动连播", "本集结束后自动播放下一集", "autoplay")
+                Divider().padding(.leading, 16)
                 preference("个性化推荐", "根据收藏与观看记录为你推荐", "personalized")
+                Divider().padding(.leading, 16)
                 preference("首页显示「继续观看」", "隐藏后仍会保留播放进度", "show_resume")
-            }
+            }.panel()
         } else {
-            VStack(spacing: 12) {
-                action("邀请码管理", "ticket", "生成邀请码，查看或撤销邀请").padding(.horizontal, 15).panel()
-                action("重置成员密码", "key", "为成员生成一次性临时密码").padding(.horizontal, 15).panel()
-            }
+            VStack(spacing: 0) {
+                action("邀请码管理", "ticket", "生成邀请码，查看或撤销邀请")
+                Divider().padding(.leading, 48)
+                action("重置成员密码", "key", "为成员生成一次性临时密码")
+            }.padding(.horizontal, 15).panel()
         }
         if tab != 2 {
-            Spacer(minLength: 16)
+            Color.clear.frame(height: 20)
             footer(
                 "恢复默认", "保存设置",
                 cancel: {
@@ -238,21 +257,23 @@ struct Settings: View {
                 Text(title).font(.system(size: 15))
                 Text(hint).font(.system(size: 12)).foregroundStyle(.secondary)
             }
-        }.tint(app.palette.accent).padding(.horizontal, 16).frame(minHeight: 76).panel()
+        }.tint(app.palette.accent).padding(.horizontal, 16).frame(minHeight: 78)
     }
     private func action(_ title: String, _ icon: String, _ hint: String = "") -> some View {
         Button {
             open(title)
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 17)).foregroundStyle(app.palette.light)
+                Image(systemName: icon).font(.system(size: 17)).foregroundStyle(app.palette.light).frame(
+                    width: 36, height: 36
+                ).background(app.palette.accent.opacity(0.12), in: Circle())
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(title)
+                    Text(title).font(.system(size: 15, weight: .medium))
                     if !hint.isEmpty { Text(hint).font(.system(size: 12)).foregroundStyle(.secondary) }
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-            }.frame(minHeight: hint.isEmpty ? 53 : 86).contentShape(Rectangle())
+            }.frame(minHeight: hint.isEmpty ? 62 : 82).contentShape(Rectangle())
         }
     }
     private func footer(
@@ -292,10 +313,10 @@ struct Settings: View {
     }
     func field<V: View>(_ name: String, @ViewBuilder input: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(name).font(.system(size: 13)).frame(height: 19)
+            Text(name).font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.8)).frame(height: 19)
             input().font(.system(size: 16)).padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 52)
                 .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.16)))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.14)).allowsHitTesting(false))
         }
     }
     @ViewBuilder var edit: some View {
@@ -371,7 +392,7 @@ struct Settings: View {
     }
     @ViewBuilder var changePassword: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("修改后，其他设备需重新登录。").font(.caption).foregroundStyle(.secondary)
+            Label("修改后，其他设备需重新登录。", systemImage: "lock.shield").font(.caption).foregroundStyle(.secondary)
             field("当前密码") { SecureField("", text: $current).textContentType(.password) }
             field("新密码") { SecureField("10–128 位", text: $password).textContentType(.newPassword) }
             field("确认新密码") { SecureField("", text: $repeatPassword).textContentType(.newPassword) }
@@ -441,7 +462,8 @@ struct Settings: View {
                 app.palette.light)
         }.frame(height: 59)
         if records.isEmpty && !busy {
-            Text("暂无邀请记录").font(.system(size: 13)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 60)
+            Label("暂无邀请记录", systemImage: "ticket").font(.system(size: 14)).foregroundStyle(.secondary).frame(
+                maxWidth: .infinity, minHeight: 60)
         }
         ForEach(records.indices, id: \.self) { i in
             let row = records[i]
@@ -484,7 +506,8 @@ struct Settings: View {
                 }
             }.padding(.bottom, 20)
             field("管理员密码") { SecureField("", text: $current) }
-            Text("重置后，原密码立即失效，该成员将从所有设备退出登录。").font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 5)
+            Label("重置后，原密码立即失效，该成员将从所有设备退出登录。", systemImage: "exclamationmark.shield").font(.system(size: 12))
+                .foregroundStyle(.secondary).padding(.top, 5)
             if records.isEmpty && !busy { Text("暂无可重置的成员账号").foregroundStyle(app.palette.light).padding(.top, 14) }
             footer("取消", "确认重置", enabled: !member.isEmpty && !current.isEmpty) { reset = true }
                 .padding(.top, 18)
@@ -516,12 +539,15 @@ extension View {
             shape.strokeBorder(.white.opacity(0.08), lineWidth: 0.65).allowsHitTesting(false))
     }
     fileprivate func sheetButton(_ palette: Palette?, danger: Bool = false) -> some View {
-        self.font(.system(size: 13, weight: palette == nil ? .regular : .semibold))
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
+        self.font(.system(size: 14, weight: palette == nil ? .regular : .semibold))
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(palette == nil ? Color.white : Color.ink)
             .background(
-                palette == nil
-                    ? Color.white.opacity(0.105) : danger ? Color(rgb: 0xffaaa4) : (palette?.light ?? .white),
+                LinearGradient(
+                    colors: palette == nil
+                        ? [.white.opacity(0.12), .white.opacity(0.07)]
+                        : [.white, danger ? Color(rgb: 0xffaaa4) : (palette?.light ?? .white)], startPoint: .topLeading,
+                    endPoint: .bottomTrailing),
                 in: Capsule()
             ).frame(minHeight: 44).contentShape(Capsule())
     }

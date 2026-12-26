@@ -4,6 +4,12 @@ import SwiftUI
     var address =
         UserDefaults.standard.string(forKey: "server") ?? Bundle.main.object(forInfoDictionaryKey: "Server") as? String
         ?? ""
+    {
+        didSet { artworkBase = try? Endpoint(address).base }
+    }
+    // Resolve once per server, including when changing the login address.
+    private(set) var artworkBase: URL?
+    init() { artworkBase = try? Endpoint(address).base }
     var starting = true
     var api: Service?
     var catalog = Catalog()
@@ -94,7 +100,8 @@ import SwiftUI
         let system = UIApplication.shared
         let icon: String? = theme == "ember" ? nil : theme
         guard api != nil || !prefs.isEmpty, system.applicationState == .active,
-            system.supportsAlternateIcons, system.alternateIconName != icon else { return }
+            system.supportsAlternateIcons, system.alternateIconName != icon
+        else { return }
         system.setAlternateIconName(icon) { error in
             if error != nil { print("Could not apply the saved home screen icon.") }
         }

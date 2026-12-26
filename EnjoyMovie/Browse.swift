@@ -13,7 +13,7 @@ struct Shelf: View {
     private var history: Bool { title == "历史" }
     private var library: Bool { title == "电影" || title == "剧集" }
     private var filters: [String] {
-        if history { return ["全部", "电影", "剧集", "综艺", "动漫", "其他"] }
+        if !library { return ["全部", "电影", "剧集", "综艺", "动漫", "其他"] }
         if title == "电影" {
             return ["全部"] + (app.catalog.top.isEmpty ? [] : ["豆瓣 TOP 200"]) + [
                 "剧情", "动作", "科幻", "悬疑", "爱情", "喜剧", "动画", "犯罪", "纪录",
@@ -29,7 +29,9 @@ struct Shelf: View {
         var items: [Film]
     }
     private var films: [Film] {
-        if !library && !history { return app.profile.favorites }
+        if !library && !history {
+            return filter == "全部" ? app.profile.favorites : app.profile.favorites.filter { $0.category == filter }
+        }
         if history {
             let days = ["今天": 1, "近 7 天": 7, "近 30 天": 30][period]
             let calendar = Calendar.current
@@ -81,18 +83,19 @@ struct Shelf: View {
                 Text(value).lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.system(size: 10))
-            }.padding(.horizontal, 10).frame(width: width, height: 36).foregroundStyle(.white).font(.system(size: 13))
+            }.padding(.horizontal, 12).frame(width: width, height: 40).foregroundStyle(.white).font(.system(size: 13))
                 .glassPanel(20)
         }
     }
     private func heading(_ count: Int) -> some View {
         HStack(spacing: 9) {
             VStack(alignment: .leading, spacing: 5) {
-                SectionMark(history ? "HISTORY" : !library ? "COLLECTION" : title == "电影" ? "FILMS" : "SERIES")
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(title).font(.system(size: 30, weight: .semibold, design: .serif))
                     if !emptyShelf && !editing {
-                        Text("\(count)").font(.system(size: 14, design: .rounded)).foregroundStyle(.secondary)
+                        Text("\(count) 部").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(
+                            app.palette.light
+                        ).monospacedDigit()
                     }
                 }.lineLimit(1).minimumScaleFactor(0.78)
             }
@@ -109,25 +112,28 @@ struct Shelf: View {
                 Button(editing ? "完成" : "管理") { editing.toggle() }.foregroundStyle(app.palette.light).frame(
                     width: 45, height: 45)
             }
-        }.font(.system(size: 13)).padding(.trailing, 54).frame(height: 75)
+        }.font(.system(size: 13)).padding(.trailing, 54).frame(height: 66)
     }
     private var choices: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
                 if history {
-                    dropdown(filter == "全部" ? "全部类型" : filter, filters, width: 88) { filter = $0 }
-                    dropdown(period, ["全部时间", "今天", "近 7 天", "近 30 天"], width: 88) { period = $0 }
-                    Button("未看完") { unfinished.toggle() }.padding(.horizontal, 10).frame(height: 35).chip(
+                    dropdown(filter == "全部" ? "全部类型" : filter, filters, width: 94) { filter = $0 }
+                    dropdown(period, ["全部时间", "今天", "近 7 天", "近 30 天"], width: 94) { period = $0 }
+                    Button("未看完") { unfinished.toggle() }.padding(.horizontal, 10).frame(height: 40).chip(
                         unfinished ? app.palette.light : nil)
                 } else {
                     ForEach(filters, id: \.self) { f in
-                        Button(f) { filter = f }
-                            .font(.system(size: 15, weight: filter == f ? .semibold : .regular))
-                            .foregroundStyle(filter == f ? Color.white : Color.white.opacity(0.6))
-                            .frame(minWidth: 44, minHeight: 44)
-                            .overlay(alignment: .bottom) {
-                                if filter == f { Capsule().fill(app.palette.gradient).frame(width: 22, height: 3) }
-                            }.accessibilityAddTraits(filter == f ? .isSelected : [])
+                        Button {
+                            filter = f
+                        } label: {
+                            Text(f).font(.system(size: 14, weight: filter == f ? .semibold : .regular))
+                                .fixedSize().padding(.horizontal, 15).frame(height: 36)
+                                .foregroundStyle(filter == f ? app.palette.light : Color.white.opacity(0.74))
+                                .background(filter == f ? app.palette.accent.opacity(0.19) : .clear, in: Capsule())
+                                .overlay(Capsule().strokeBorder(filter == f ? app.palette.light.opacity(0.4) : .clear))
+                                .frame(height: 44).contentShape(Rectangle())
+                        }.accessibilityAddTraits(filter == f ? .isSelected : [])
                     }
                 }
             }
@@ -168,7 +174,7 @@ struct Shelf: View {
         let list = films
         VStack(alignment: .leading, spacing: 0) {
             heading(list.count)
-            if library || history && !emptyShelf { choices }
+            if library || !emptyShelf { choices }
             if list.isEmpty {
                 empty
             } else if history {
@@ -188,7 +194,7 @@ struct Shelf: View {
                 }.padding(.top, 22)
             } else {
                 if library, order == "精选", filter == "全部", let featured = list.first {
-                    FeatureStrip(film: featured).padding(.top, 22).padding(.bottom, 24)
+                    FeatureStrip(film: featured).padding(.top, 16).padding(.bottom, 24)
                     PosterGrid(films: list, skip: 1)
                 } else {
                     PosterGrid(films: list, collection: !library).padding(.top, 20)
@@ -243,9 +249,10 @@ struct FeatureStrip: View {
                             .minimumScaleFactor(0.65)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "play.fill").frame(width: 46, height: 46).glassPanel(23)
+                    Image(systemName: "play.fill").frame(width: 48, height: 48).glassPanel(
+                        24, tint: app.palette.accent.opacity(0.22))
                 }.foregroundStyle(.white).padding(19)
-            }.frame(height: min(315, width * 0.48)).clipShape(RoundedRectangle(cornerRadius: 24))
+            }.frame(height: min(315, width * 0.54)).clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
         }.buttonStyle(.plain).contextMenu {
             Button("详情") { app.details = film }
@@ -314,7 +321,12 @@ struct ResultRow: View {
         if history && stamp > 0 {
             let date = Date(timeIntervalSince1970: Double(stamp) / 1000)
             let cal = Calendar.current
-            return "\(film.kind) · \(cal.component(.month,from:date))月\(cal.component(.day,from:date))日"
+            let day =
+                cal.isDateInToday(date)
+                ? "今天"
+                : cal.isDateInYesterday(date)
+                    ? "昨天" : "\(cal.component(.month,from:date))月\(cal.component(.day,from:date))日"
+            return [film.kind, day].filter { !$0.isEmpty }.joined(separator: " · ")
         }
         return [film.year, film.kind].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -322,20 +334,33 @@ struct ResultRow: View {
         Button {
             app.playing = film
         } label: {
+            let position = app.profile.position(film)
             HStack(spacing: editing ? 9 : 14) {
                 Artwork(film: film, wide: true).aspectRatio(16 / 9, contentMode: .fit).frame(
                     width: min(190, width * (editing ? 0.29 : 0.36))
                 )
-                .overlay(alignment: .bottom) { ProgressBadge(pos: app.profile.position(film), film: film) }
+                .overlay(alignment: .bottomLeading) {
+                    if let fraction = ResumePoint(position)?.fraction {
+                        GeometryReader { geo in
+                            app.palette.gradient.frame(width: geo.size.width * fraction)
+                        }.frame(height: 3).background(.white.opacity(0.28))
+                    }
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 8) {
                     Text(film.name).font(.system(size: 15, weight: .semibold)).lineLimit(2)
                     Text(subtitle).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                    if ResumePoint(position) != nil {
+                        Text(progressText(position, film)).font(.system(size: 12, weight: .medium)).foregroundStyle(
+                            app.palette.light)
+                    }
                 }
                 Spacer(minLength: 0)
                 if !editing {
-                    Image(systemName: "play.circle").font(.system(size: 24, weight: .light))
-                        .foregroundStyle(app.palette.light).accessibilityHidden(true)
+                    Image(systemName: "play.fill").font(.system(size: 13)).frame(width: 36, height: 36).background(
+                        app.palette.accent.opacity(0.12), in: Circle()
+                    )
+                    .foregroundStyle(app.palette.light).accessibilityHidden(true)
                 }
             }.padding(.vertical, 6).contentShape(Rectangle())
                 .overlay(alignment: .bottom) { Divider().offset(y: 6) }
@@ -355,16 +380,18 @@ struct Search: View {
     @Environment(\.cinemaWidth) var width
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionMark("DISCOVER")
             Text("推荐搜索").font(.system(size: 23, weight: .semibold, design: .serif))
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 3) {
-                ForEach(["霸王别姬", "琅琊榜", "无间道", "漫长的季节", "花样年华", "大明王朝1566"], id: \.self) { word in
+                let words = ["霸王别姬", "琅琊榜", "无间道", "漫长的季节", "花样年华", "大明王朝1566"]
+                ForEach(words.indices, id: \.self) { i in
+                    let word = words[i]
                     Button {
                         input = word
                         focus = false
                     } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(app.palette.light)
+                            Text(String(format: "%02d", i + 1)).font(.system(size: 16, weight: .medium, design: .serif))
+                                .italic().foregroundStyle(app.palette.light).frame(width: 26)
                             Text(word).font(.system(size: 14)).lineLimit(1).minimumScaleFactor(0.78)
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
@@ -381,6 +408,14 @@ struct Search: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.88)).font(.system(size: 17))
             TextField("搜索电影或剧集", text: $input, prompt: Text("搜索电影或剧集").foregroundStyle(.white.opacity(0.63)))
                 .font(.system(size: 16)).focused($focus).submitLabel(.search).onSubmit { focus = false }
+            if !input.isEmpty {
+                Button {
+                    input = ""
+                    focus = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 32, height: 44)
+                }.accessibilityLabel("清空搜索")
+            }
             Button("取消") {
                 focus = false
                 input = ""
@@ -401,7 +436,7 @@ struct Search: View {
                     Rail(title: "经典剧集", items: Array(Film.classics.dropFirst(10))).padding(.horizontal, -width * 0.05)
                 } else if !results.isEmpty || loading {
                     HStack {
-                        heading("搜索结果 · \(results.count) 部")
+                        heading(loading && results.isEmpty ? "正在搜索" : "搜索结果 · \(results.count) 部")
                         if loading { ProgressView() }
                     }
                     ForEach(results) { film in ResultRow(film: film).padding(.bottom, 14) }
@@ -417,7 +452,7 @@ struct Search: View {
                             Text("请核对影片名称，或尝试用其他译名搜索。").font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
                                 .frame(height: 20)
                         }
-                    }.padding(.top, 20).padding(.bottom, 54)
+                    }.padding(.top, 12).padding(.bottom, 38)
                     suggestions
                 }
             } header: {

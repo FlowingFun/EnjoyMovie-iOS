@@ -43,9 +43,12 @@ struct SectionMark: View {
     let caption: String
     init(_ caption: String) { self.caption = caption }
     var body: some View {
-        Text(caption).font(.system(size: 10, weight: .semibold)).tracking(2.3)
-            .foregroundStyle(app.palette.light).lineLimit(1).minimumScaleFactor(0.7)
-            .accessibilityHidden(true)
+        HStack(spacing: 7) {
+            Capsule().fill(app.palette.gradient).frame(width: 18, height: 2)
+            Text(caption).font(.system(size: 11, weight: .semibold)).tracking(1.4)
+                .foregroundStyle(app.palette.light).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -55,10 +58,10 @@ struct CinemaLight: View {
         ZStack {
             Color.base
             RadialGradient(
-                colors: [app.palette.accent.opacity(0.22), .clear],
+                colors: [app.palette.accent.opacity(0.15), .clear],
                 center: .topLeading, startRadius: 0, endRadius: 455)
             RadialGradient(
-                colors: [app.palette.light.opacity(0.115), .clear],
+                colors: [app.palette.light.opacity(0.065), .clear],
                 center: .bottomTrailing, startRadius: 0, endRadius: 350)
         }.ignoresSafeArea().allowsHitTesting(false)
     }
@@ -77,7 +80,7 @@ private struct PrimaryLens: ViewModifier {
         content.foregroundStyle(Color.ink)
             .background(
                 LinearGradient(
-                    colors: [.white, app.palette.light.opacity(0.92)],
+                    colors: [.white, app.palette.light, app.palette.light.opacity(0.90)],
                     startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule()
             )
             .overlay(
@@ -192,7 +195,7 @@ struct Artwork: View {
         let hero = portrait ? [item.portrait, item.backdrop] : [item.backdrop]
         let paths = (wide ? hero : []) + item.pictures + film.pictures
         let pixels = large ? (portrait ? 2048 : 1600) : 480
-        let base = try? Endpoint(app.address).base
+        let base = app.artworkBase
         let hue = Double((film.name.unicodeScalars.first?.value ?? 1) * 37 % 360) / 360
         Rectangle().fill(
             LinearGradient(
@@ -214,7 +217,7 @@ struct Artwork: View {
                         .offset(x: (rect.width - w) * 0.5, y: (rect.height - h) * focalY)
                 }
             } else if !large {
-                Text(film.name).font(.system(.headline, design: .serif)).multilineTextAlignment(.center).padding(6)
+                Image(systemName: "film").font(.title2.weight(.thin)).foregroundStyle(.white.opacity(0.38))
             }
         }.clipped().accessibilityHidden(true)
             .task(id: paths + [base?.absoluteString ?? "", String(pixels)]) {

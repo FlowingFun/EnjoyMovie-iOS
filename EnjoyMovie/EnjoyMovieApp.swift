@@ -17,7 +17,7 @@ import SwiftUI
                         HStack(spacing: 0) {
                             Text("ENJOY").foregroundStyle(app.palette.light)
                             Text("MOVIE").foregroundStyle(app.palette.accent)
-                        }.font(.system(size: 16, weight: .bold)).tracking(1.5)
+                        }.font(.system(size: 15, weight: .semibold)).tracking(2.6)
                     }.offset(y: -12)
                 } else if app.api == nil {
                     Login()
@@ -27,7 +27,12 @@ import SwiftUI
             }
             .environment(app).preferredColorScheme(.dark).tint(app.palette.accent)
             .task { await app.restore() }
-            .onChange(of: phase) { _, p in if p == .active { app.persist(); app.syncHomeIcon() } }
+            .onChange(of: phase) { _, p in
+                if p == .active {
+                    app.persist()
+                    app.syncHomeIcon()
+                }
+            }
             .alert(
                 "Enjoy Movie", isPresented: Binding(get: { !app.message.isEmpty }, set: { if !$0 { app.message = "" } })
             ) {
@@ -46,6 +51,7 @@ struct Login: View {
     @State private var password = ""
     @State private var invitation = ""
     @State private var replacement = ""
+    @FocusState private var active: String?
     @State private var visible = false
     @State private var busy = false
     @State private var issue = ""
@@ -68,7 +74,7 @@ struct Login: View {
                                 login: true, wide: false, topInset: geo.safeAreaInsets.top
                             ).frame(
                                 minHeight: max(
-                                    210, geo.size.height - (configure ? 411 : 352) - (mode == "login" ? 0 : 59)))
+                                    210, geo.size.height - (configure ? 417 : 356) - (mode == "login" ? 0 : 59)))
                             form.padding(.horizontal, 12)
                         }.padding(.bottom, 10)
                     }
@@ -93,7 +99,8 @@ struct Login: View {
                     configure.toggle()
                 } label: {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.white).frame(width: 44, height: 44).glassPanel(23)
+                        .foregroundStyle(configure ? app.palette.light : .white).frame(width: 44, height: 44)
+                        .glassPanel(23)
                 }.accessibilityLabel("服务器设置")
             }.padding(.bottom, 14)
             VStack(spacing: 0) {
@@ -102,33 +109,39 @@ struct Login: View {
                         TextField(
                             "HTTPS 服务器地址", text: $address,
                             prompt: Text("HTTPS 服务器地址").foregroundStyle(.white.opacity(0.66))
-                        ).keyboardType(.URL)
+                        ).keyboardType(.URL).focused($active, equals: "server.rack")
                     }
                     Divider().padding(.leading, 48)
                 }
                 field("person") {
                     let label = mode == "register" ? "用户名（3–32 位）" : "账号"
                     TextField(label, text: $username, prompt: Text(label).foregroundStyle(.white.opacity(0.66)))
-                        .textContentType(.username)
+                        .textContentType(.username).focused($active, equals: "person")
                 }
                 Divider().padding(.leading, 48)
                 field("lock") {
-                    if visible {
-                        TextField(prompt, text: $password, prompt: Text(prompt).foregroundStyle(.white.opacity(0.66)))
-                    } else {
-                        SecureField(prompt, text: $password, prompt: Text(prompt).foregroundStyle(.white.opacity(0.66)))
+                    Group {
+                        if visible {
+                            TextField(
+                                prompt, text: $password, prompt: Text(prompt).foregroundStyle(.white.opacity(0.66)))
+                        } else {
+                            SecureField(
+                                prompt, text: $password, prompt: Text(prompt).foregroundStyle(.white.opacity(0.66))
+                            )
                             .textContentType(mode == "register" ? .newPassword : .password)
-                    }
+                        }
+                    }.focused($active, equals: "lock")
                     Button {
                         visible.toggle()
                     } label: {
-                        Image(systemName: visible ? "eye.slash" : "eye").frame(width: 42, height: 42)
-                    }
+                        Image(systemName: visible ? "eye.slash" : "eye").frame(width: 44, height: 44)
+                    }.accessibilityLabel(visible ? "隐藏密码" : "显示密码")
                 }
                 if mode == "register" {
                     Divider().padding(.leading, 48)
                     field("ticket") {
                         TextField("邀请码", text: $invitation, prompt: Text("邀请码").foregroundStyle(.white.opacity(0.66)))
+                            .focused($active, equals: "ticket")
                     }
                 }
                 if mode == "recover" {
@@ -137,11 +150,14 @@ struct Login: View {
                         SecureField(
                             "设置新密码（至少 10 位）", text: $replacement,
                             prompt: Text("设置新密码（至少 10 位）").foregroundStyle(.white.opacity(0.66))
-                        ).textContentType(.newPassword)
+                        ).textContentType(.newPassword).focused($active, equals: "key")
                     }
                 }
-            }.background(.black.opacity(0.19), in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.16), lineWidth: 0.8))
+            }.background(.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 22))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22).strokeBorder(
+                        active == nil ? Color.white.opacity(0.16) : app.palette.light.opacity(0.68), lineWidth: 1
+                    ).allowsHitTesting(false))
             if !issue.isEmpty {
                 Text(issue).font(.footnote).foregroundStyle(app.palette.light)
                 if !configure { Button("服务器设置") { configure = true }.font(.footnote) }
@@ -161,8 +177,10 @@ struct Login: View {
             }
             Button(mode == "login" ? "使用邀请码注册" : "返回登录") {
                 issue = ""
+                visible = false
+                active = nil
                 mode = mode == "login" ? "register" : "login"
-            }.font(.system(size: 14)).foregroundStyle(.white.opacity(0.86)).frame(height: 45).offset(y: 3)
+            }.font(.system(size: 14, weight: .medium)).foregroundStyle(app.palette.light).frame(height: 45).offset(y: 3)
         }.padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 9).glassPanel(
             34, interactive: false, tint: app.palette.accent.opacity(0.13)
         ).disabled(
@@ -175,7 +193,9 @@ struct Login: View {
                 .foregroundStyle(app.palette.light)
             content()
         }
-        .font(.system(size: 16)).padding(.horizontal, 14).frame(height: 52)
+        .font(.system(size: 16)).padding(.horizontal, 14).frame(height: 54).background(
+            active == icon ? app.palette.accent.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 20)
+        )
 
         .foregroundStyle(.white)
     }

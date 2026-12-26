@@ -285,14 +285,15 @@ struct Watch: View {
     private var identity: some View {
         let saved = app.profile.saved(film)
         return HStack(spacing: 12) {
-            Artwork(film: film).frame(width: 66, height: 99).clipShape(RoundedRectangle(cornerRadius: 13))
+            Artwork(film: film).frame(width: 58, height: 87).clipShape(RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 6) {
-                SectionMark("NOW PLAYING")
+                SectionMark("正在播放")
                 Text(film.name).font(.system(size: 24, weight: .semibold, design: .serif)).frame(minHeight: 28)
                     .lineLimit(2)
                 Text(
-                    [film.year, film.kind, model.info.text("duration")].filter { !$0.isEmpty }.joined(
-                        separator: "  ·  ")
+                    [film.year, film.kind, model.info.text("duration"), model.info.text("genre")].filter { !$0.isEmpty }
+                        .joined(
+                            separator: "  ·  ")
                 )
                 .foregroundStyle(.white.opacity(0.66)).font(.system(size: 12)).frame(minHeight: 19)
             }
@@ -311,11 +312,7 @@ struct Watch: View {
             Text(model.info.text("description")).lineLimit(expanded ? nil : 2).lineSpacing(7).font(.system(size: 14))
                 .frame(minHeight: 50).foregroundStyle(.white.opacity(0.79))
             if expanded {
-                ForEach(["director", "cast", "genre"], id: \.self) { field in
-                    if !model.info.text(field).isEmpty {
-                        Text(model.info.text(field)).font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
+                FilmCredits(info: model.info).padding(.vertical, 10)
             }
             Button {
                 expanded.toggle()
@@ -330,28 +327,30 @@ struct Watch: View {
     }
     private var lines: some View {
         HStack(spacing: 12) {
-            Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(app.palette.light)
-            Text("线路").font(.system(size: 14, weight: .medium)).fixedSize()
+            Image(systemName: "waveform").foregroundStyle(app.palette.light)
+            Text("播放线路").font(.system(size: 14, weight: .medium)).fixedSize()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(Array(model.visibleLines.enumerated()), id: \.element.id) { i, stream in
                         Button("线路" + ["一", "二", "三"][i]) { model.select(model.episode, line: stream) }
-                            .frame(width: 64, height: 39).chip(stream.id == model.active?.id ? app.palette.light : nil)
+                            .frame(width: 68, height: 40).chip(stream.id == model.active?.id ? app.palette.light : nil)
                     }
                 }
             }
-        }.padding(.horizontal, 12).padding(.vertical, 7).glassPanel(27, interactive: false).padding(.top, 18)
+        }.padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8).glassPanel(
+            28, interactive: false, tint: app.palette.accent.opacity(0.09)
+        ).padding(.top, 18)
     }
     private var info: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     identity
-                    if !model.visibleLines.isEmpty { lines }
                     if !model.info.text("description").isEmpty { synopsis }
                     if model.routes.episodes.count > 1 || film.series {
                         Episodes(model: model, series: film.series)
                     }
+                    if !model.visibleLines.isEmpty { lines }
                 }.padding(20).padding(.bottom, 10)
                 Rail(title: "更多推荐", items: app.catalog.related(film))
             }.padding(.bottom, 100)
@@ -369,10 +368,15 @@ struct Watch: View {
                         }
                     }
                     if !model.error.isEmpty {
-                        VStack {
-                            Text(model.error)
-                            Button("重新查找线路") { retry += 1 }
-                        }
+                        VStack(spacing: 12) {
+                            Text(model.error).font(.subheadline).multilineTextAlignment(.center)
+                            Button {
+                                retry += 1
+                            } label: {
+                                Label("重新查找线路", systemImage: "arrow.clockwise").font(.system(size: 14, weight: .medium))
+                                    .padding(.horizontal, 18).frame(height: 44).glassPanel()
+                            }
+                        }.padding(.horizontal, 46)
                     }
                 }.frame(
                     height: full
@@ -443,7 +447,7 @@ struct Episodes: View {
         HStack(spacing: 9) {
             Text(series ? "选集" : editions.isEmpty ? "播放内容" : "选期").font(.system(size: 17, weight: .bold))
             if let label = routes.groups[model.episode]?.first?.label {
-                Text("正在播放 · " + label).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                Text(label).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
             }
             Spacer()
             if let next = model.next {
@@ -471,7 +475,7 @@ struct Episodes: View {
             ForEach(visible, id: \.self) { ep in
                 let title = routes.issues[ep]?.name ?? routes.groups[ep]?.first?.label ?? String(ep + 1)
                 Button(title.isEmpty ? String(ep + 1) : title) { model.select(ep) }
-                    .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 40).chip(
+                    .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44).chip(
                         ep == model.episode ? app.palette.light : nil)
             }
         }

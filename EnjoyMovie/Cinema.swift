@@ -78,7 +78,7 @@ struct Cinema: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: app.settings)
 
     }
-    @Namespace private var selection
+
     private func item(_ index: Int, wide: Bool) -> some View {
         let selected = app.tab == index
         return Button {
@@ -111,10 +111,10 @@ struct Cinema: View {
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background {
                     if selected {
-                        Capsule().fill(app.palette.gradient.opacity(0.20))
+                        Capsule().fill(app.palette.gradient.opacity(0.26))
                             .background(.black.opacity(0.32), in: Capsule())
-                            .overlay(Capsule().strokeBorder(app.palette.gradient.opacity(0.69), lineWidth: 0.85))
-                            .matchedGeometryEffect(id: "tab", in: selection)
+                            .overlay(Capsule().strokeBorder(app.palette.gradient.opacity(0.36), lineWidth: 0.85))
+
                     }
                 }.contentShape(Capsule())
         }.accessibilityLabel(tabs[index]).accessibilityAddTraits(selected ? .isSelected : [])
@@ -127,9 +127,9 @@ struct Cinema: View {
                 }.padding(5).glassPanel(32, tint: app.palette.accent.opacity(0.12))
                 item(5, wide: wide).padding(5).frame(width: 56).glassPanel(30, tint: app.palette.accent.opacity(0.15))
             }.frame(width: wide ? 560 : min(392, width * 0.91)).buttonStyle(.plain)
-                .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: app.tab)
+
                 .sensoryFeedback(.selection, trigger: app.tab)
-        }.shadow(color: .black.opacity(0.20), radius: 14, y: 6)
+        }
     }
 }
 
@@ -380,13 +380,18 @@ struct Rail: View {
                 HStack {
                     Text(title).font(.system(size: 21, weight: .semibold, design: .serif)).frame(height: 30)
                     Spacer()
-                    if title == "豆瓣 TOP 200" {
-                        Button("查看全部 ›") {
-                            app.topOnly = true
-                            app.tab = 1
-                        }.font(.caption)
+                    if let destination = ["豆瓣 TOP 200": 1, "我的收藏": 3, "继续观看": 4][title] {
+                        Button {
+                            if destination == 1 { app.topOnly = true }
+                            app.tab = destination
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text("查看全部")
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                            }.font(.system(size: 13)).foregroundStyle(app.palette.light).frame(height: 44)
+                        }
                     }
-                }.padding(.horizontal, 20)
+                }.frame(height: 30).padding(.horizontal, 20)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { film in
@@ -421,7 +426,10 @@ struct Tile: View {
                     wide ? 16 / 9 : 2 / 3, contentMode: .fit
                 )
                 .overlay(alignment: .bottomLeading) {
-                    if rank > 0 { Text("\(rank)").font(.largeTitle.bold().italic()).shadow(radius: 4).padding(6) }
+                    if rank > 0 {
+                        Text(String(format: "%02d", rank)).font(.system(size: 30, weight: .bold, design: .serif))
+                            .italic().shadow(radius: 4).padding(10)
+                    }
                     if wide {
                         ProgressBadge(pos: pos, film: film)
                             .frame(maxHeight: .infinity, alignment: .bottom)
@@ -433,15 +441,17 @@ struct Tile: View {
                     }
                 }.clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.105), lineWidth: 0.65))
-                Text(film.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).frame(height: 20).padding(
+                Text(film.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.88).frame(
+                    height: 21
+                ).padding(
                     .top, 7)
-                if metadata || wide {
+                if metadata || wide || !film.year.isEmpty {
                     let rating = film.data.number("rating")
                     Text(
                         [film.year, rating > 0 ? String(format: "★ %.1f", rating) : film.kind].filter { !$0.isEmpty }
                             .joined(separator: " · ")
                     )
-                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.64)).lineLimit(1).frame(height: 18)
+                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.68)).lineLimit(1).frame(height: 18)
                 }
             }
         }.buttonStyle(.plain).contextMenu {
@@ -477,11 +487,13 @@ struct FilmInfo: View {
                             .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.25)))
                             .shadow(color: .black.opacity(0.42), radius: 14, y: 6)
                         VStack(alignment: .leading, spacing: 9) {
-                            SectionMark(film.series ? "SERIES" : "FILM")
+                            SectionMark(film.kind.isEmpty ? "影片" : film.kind)
                             Text(film.name).font(.system(size: 29, weight: .semibold, design: .serif)).lineLimit(3)
                                 .minimumScaleFactor(0.72)
                             Text(
-                                [film.year, info.text("country"), info.text("duration")].filter { !$0.isEmpty }.joined(
+                                [film.year, info.text("country"), info.text("duration"), info.text("genre")].filter {
+                                    !$0.isEmpty
+                                }.joined(
                                     separator: "  ·  ")
                             )
                             .font(.system(size: 13)).foregroundStyle(.secondary)
@@ -495,9 +507,7 @@ struct FilmInfo: View {
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if !info.text("genre").isEmpty {
-                        Text(info.text("genre")).font(.subheadline).foregroundStyle(.secondary)
-                    }
+
                     MovieActions(film: film)
                     if let trailer = Int(info.text("trailer")),
                         let url = URL(string: "https://movie.douban.com/trailer/\(trailer)/")
@@ -506,11 +516,13 @@ struct FilmInfo: View {
                     }
                     if !synopsis.isEmpty {
                         Divider()
-                        Text("剧情简介").font(.system(size: 20, weight: .semibold, design: .serif))
-                        Text(synopsis).font(.system(size: 15)).lineSpacing(8).foregroundStyle(.white.opacity(0.8))
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("剧情简介").font(.system(size: 20, weight: .semibold, design: .serif))
+                            Text(synopsis).font(.system(size: 15)).lineSpacing(8).foregroundStyle(.white.opacity(0.82))
+                                .textSelection(.enabled)
+                        }
                     }
-                    if !info.text("director").isEmpty { Text("导演　" + info.text("director")) }
-                    if !info.text("cast").isEmpty { Text("主演　" + info.text("cast")) }
+                    FilmCredits(info: info)
                 }.padding(.horizontal, width * 0.05).font(.system(size: 14)).padding(.top, max(90, height - top - 115))
                     .padding(.bottom, 41)
                 Rail(title: "相关推荐", items: app.catalog.related(film))
@@ -536,5 +548,21 @@ struct FilmInfo: View {
         }.task(id: film.id) {
             extra = (try? await app.api?.object("details", query: ["name": film.name, "year": film.year])) ?? [:]
         }
+    }
+}
+
+struct FilmCredits: View {
+    let info: Object
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(["director", "cast"], id: \.self) { key in
+                if !info.text(key).isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        Text(key == "cast" ? "主演" : "导演").foregroundStyle(.secondary).fixedSize()
+                        Text(info.text(key)).lineSpacing(5).textSelection(.enabled)
+                    }
+                }
+            }
+        }.font(.system(size: 14))
     }
 }

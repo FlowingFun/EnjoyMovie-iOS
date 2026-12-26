@@ -165,9 +165,7 @@ struct Transport: View {
     var bottom: some View {
         VStack(spacing: 0) {
             if duration <= 0 {
-                Capsule().fill(.white.opacity(0.17)).frame(height: 4).overlay(alignment: .leading) {
-                    Circle().fill(app.palette.light).frame(width: 13, height: 13)
-                }.frame(height: 24)
+                Color.clear.frame(height: 24)
             } else {
                 Slider(
                     value: $time, in: 0...max(1, duration, time),
@@ -178,7 +176,8 @@ struct Transport: View {
                 ).disabled(duration <= 0).tint(app.palette.light).frame(height: 24)
             }
             HStack(spacing: 0) {
-                Text(clock(time) + " / " + clock(duration)).font(.caption.monospacedDigit()).lineLimit(1)
+                Text(duration > 0 ? clock(time) + " / " + clock(duration) : "").font(.caption.monospacedDigit())
+                    .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer()
                 if (audio?.options.count ?? 0) > 1 || subtitles?.options.isEmpty == false {
