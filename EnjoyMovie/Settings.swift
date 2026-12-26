@@ -18,8 +18,8 @@ struct Settings: View {
     @State private var photo: UIImage?
     @State private var removeAvatar = false
     @State private var records: [Object] = []
-    @State private var days = 7
-    @State private var label = ""
+    @State private var copied = false
+    @State private var revoking: Int?
     @State private var secret = ""
     @State private var member = ""
     @State private var reset = false
@@ -35,29 +35,31 @@ struct Settings: View {
             let bottom = max(22, geo.safeAreaInsets.bottom - 6)
             ZStack(alignment: .bottom) {
                 Color.black.opacity(0.39).ignoresSafeArea().onTapGesture { close() }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if !page.isEmpty { subheading }
-                        if !issue.isEmpty { Text(issue).foregroundStyle(app.palette.light).padding(.vertical, 10) }
-                        if busy { ProgressView() }
-                        switch page {
-                        case "我的账号": account
-                        case "编辑资料": edit
-                        case "修改密码": changePassword
-                        case "邀请码管理": invitations
-                        case "重置成员密码": members
-                        default: preferences(screen)
+                VStack(spacing: 0) {
+                    if !page.isEmpty { subheading.padding(.horizontal, 21) }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if !issue.isEmpty { Text(issue).foregroundStyle(app.palette.light).padding(.vertical, 10) }
+                            if busy && page != "邀请码管理" { ProgressView() }
+                            switch page {
+                            case "我的账号": account
+                            case "编辑资料": edit
+                            case "修改密码": changePassword
+                            case "邀请码管理": invitations
+                            case "重置成员密码": members
+                            default: preferences(screen)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(.horizontal, 21).padding(.bottom, bottom).padding(.top, 1)
+                        .onGeometryChange(for: CGFloat.self) {
+                            ceil($0.size.height)
+                        } action: { value in
+                            if value > 0 { fittedHeight = value + (page.isEmpty ? 0 : 81) }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, 21).padding(.bottom, bottom).padding(.top, 1)
-                    .onGeometryChange(for: CGFloat.self) {
-                        ceil($0.size.height)
-                    } action: { value in
-                        if value > 0 { fittedHeight = value }
-                    }
+                    .id(page).scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
                 }
-                .id(page).scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
                 .frame(maxWidth: 620).frame(height: max(1, height))
                 .overlay(alignment: .top) { grip }
                 .overlay(alignment: .topTrailing) {
@@ -99,14 +101,16 @@ struct Settings: View {
         }.allowsHitTesting(false)
     }
     private var subheading: some View {
-        Text(page).font(.system(size: 22, weight: .semibold, design: .serif)).frame(maxWidth: .infinity).frame(
+        Text(page).font(.system(size: 20, weight: .semibold, design: .serif)).frame(maxWidth: .infinity).frame(
             height: 44
         )
         .overlay(alignment: .leading) {
             Button {
                 open(isEditor ? "我的账号" : "")
             } label: {
-                Image(systemName: "chevron.left").frame(width: 44, height: 44).glassPanel(22)
+                Image(systemName: "chevron.left").font(.system(size: 15, weight: .medium))
+                    .frame(width: 34, height: 34).background(.white.opacity(0.095), in: Circle())
+                    .frame(width: 44, height: 44).contentShape(Circle())
             }.accessibilityLabel("返回")
         }.padding(.top, 23).padding(.bottom, 14)
     }
@@ -116,6 +120,8 @@ struct Settings: View {
         records = []
         issue = ""
         secret = ""
+        copied = false
+        revoking = nil
         current = ""
         password = ""
         repeatPassword = ""
@@ -124,7 +130,7 @@ struct Settings: View {
         selection = nil
         photo = nil
         removeAvatar = false
-        if page == "邀请码管理" || page == "重置成员密码" {
+        if destination == "邀请码管理" || destination == "重置成员密码" {
             perform { api in records = try await api.list(destination == "邀请码管理" ? "invitations" : "members") }
         }
     }
@@ -157,10 +163,10 @@ struct Settings: View {
                     Text(role).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("我的账号").font(.system(size: 13))
+
                 Image(systemName: "chevron.right").font(.caption2)
             }.contentShape(Rectangle())
-        }.padding(.top, 9).padding(.bottom, 20)
+        }.accessibilityHint("打开我的账号").padding(.top, 9).padding(.bottom, 20)
         let labels = ["影院主题", "观影偏好"] + (app.user.flag("admin") ? ["用户管理"] : [])
         HStack(spacing: 4) {
             ForEach(labels.indices, id: \.self) { i in
@@ -213,9 +219,9 @@ struct Settings: View {
             }.panel()
         } else {
             VStack(spacing: 0) {
-                action("邀请码管理", "ticket", "生成邀请码，查看或撤销邀请")
+                action("邀请码管理", "ticket")
                 Divider().padding(.leading, 48)
-                action("重置成员密码", "key", "为成员生成一次性临时密码")
+                action("重置成员密码", "key")
             }.padding(.horizontal, 15).panel()
         }
         if tab != 2 {
@@ -259,7 +265,7 @@ struct Settings: View {
             }
         }.tint(app.palette.accent).padding(.horizontal, 16).frame(minHeight: 78)
     }
-    private func action(_ title: String, _ icon: String, _ hint: String = "") -> some View {
+    private func action(_ title: String, _ icon: String) -> some View {
         Button {
             open(title)
         } label: {
@@ -267,13 +273,10 @@ struct Settings: View {
                 Image(systemName: icon).font(.system(size: 17)).foregroundStyle(app.palette.light).frame(
                     width: 36, height: 36
                 ).background(app.palette.accent.opacity(0.12), in: Circle())
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(.system(size: 15, weight: .medium))
-                    if !hint.isEmpty { Text(hint).font(.system(size: 12)).foregroundStyle(.secondary) }
-                }
+                Text(title).font(.system(size: 15, weight: .medium))
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-            }.frame(minHeight: hint.isEmpty ? 62 : 82).contentShape(Rectangle())
+            }.frame(minHeight: 60).contentShape(Rectangle())
         }
     }
     private func footer(
@@ -281,8 +284,13 @@ struct Settings: View {
         submit: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 8) {
-            Button(left) { if let cancel { cancel() } else { open(isEditor ? "我的账号" : "") } }.sheetButton(nil)
-            Button(right, action: submit).sheetButton(app.palette, danger: logout).disabled(!enabled).opacity(
+            Button(left) { if let cancel { cancel() } else { open(isEditor ? "我的账号" : "") } }
+                .frame(minWidth: 68, minHeight: 48).padding(.horizontal, 6).contentShape(Rectangle())
+                .foregroundStyle(.white.opacity(0.78))
+            Spacer(minLength: 0)
+            Button(right, action: submit).sheetButton(app.palette, danger: logout).frame(maxWidth: 185).disabled(
+                !enabled
+            ).opacity(
                 enabled ? 1 : 0.45)
         }
     }
@@ -410,88 +418,129 @@ struct Settings: View {
             }
         }
     }
-    @ViewBuilder var code: some View {
-        if !secret.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("仅显示一次，请及时复制。").font(.caption)
-                HStack {
-                    Text(secret).monospaced().textSelection(.enabled)
-                    Spacer()
-                    Button("复制") {
-                        UIPasteboard.general.setItems(
-                            [["public.utf8-plain-text": secret]],
-                            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
-                    }.foregroundStyle(app.palette.light)
-                }
-            }.padding(12).panel()
+    private func copySecret() {
+        UIPasteboard.general.setItems(
+            [["public.utf8-plain-text": secret]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+        copied = true
+    }
+    private var code: some View {
+        HStack(spacing: 8) {
+            Text(secret).font(.system(size: 15, weight: .medium, design: .monospaced))
+                .textSelection(.enabled).privacySensitive().fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(copied ? "已复制" : "复制", action: copySecret)
+                .font(.system(size: 14, weight: .medium)).foregroundStyle(app.palette.light)
+                .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle()).fixedSize()
+        }.padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 5).panel()
+    }
+    private func reloadInvites(_ api: Service) async throws {
+        let rows = try await api.list("invitations")
+        records = rows
+        if !secret.isEmpty
+            && !rows.contains(where: {
+                $0.text("status") == "active" && $0.text("suffix") == String(secret.suffix(4))
+            })
+        {
+            secret = ""
         }
     }
-    @ViewBuilder var invitations: some View {
-        HStack(spacing: 14) {
-            field("邀请备注") { TextField("选填", text: $label) }
-            field("有效期") {
-                Menu {
-                    ForEach([1, 7, 30], id: \.self) { n in Button("\(n) 天") { days = n } }
-                } label: {
-                    HStack {
-                        Text("\(days) 天")
-                        Spacer()
-                        Image(systemName: "chevron.down").font(.caption)
-                    }
-                }
-            }.frame(width: 110)
+    private func generate() {
+        perform { api in
+            let result = try await api.object("invitations", body: ["action": "issue", "days": 7])
+            secret = result.text("code")
+            copied = false
+            try await reloadInvites(api)
+        }
+    }
+    @ViewBuilder private var invitations: some View {
+        if secret.isEmpty {
+            HStack(spacing: 8) {
+                Text("限一人使用 · 7 天有效").lineLimit(2).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
+                Spacer(minLength: 0)
+                Button("生成邀请码", action: generate).sheetButton(app.palette).fixedSize(horizontal: true, vertical: false)
+            }
+        } else {
+            code
+            HStack {
+                Text("仅显示一次，请及时复制").foregroundStyle(.secondary)
+                Spacer()
+                Button("再生成", action: generate).foregroundStyle(app.palette.light)
+                    .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle())
+            }.font(.system(size: 13))
         }
         HStack {
-            Text("每枚邀请码限一人使用").font(.caption).foregroundStyle(.secondary)
+            Text("邀请记录").font(.system(size: 15, weight: .semibold))
             Spacer()
-            Button("生成邀请码") {
-                perform { api in
-                    secret = try await api.object(
-                        "invitations", body: ["action": "issue", "days": days, "label": label]
-                    ).text("code")
-                    records = try await api.list("invitations")
-                }
-            }.sheetButton(app.palette)
-        }.padding(.top, 14).padding(.bottom, 22)
-        code
-        Divider()
-        HStack {
-            Text("邀请记录").font(.system(size: 15, weight: .bold))
-            Spacer()
-            Button("刷新") { perform { api in records = try await api.list("invitations") } }.foregroundStyle(
-                app.palette.light)
-        }.frame(height: 59)
-        if records.isEmpty && !busy {
-            Label("暂无邀请记录", systemImage: "ticket").font(.system(size: 14)).foregroundStyle(.secondary).frame(
-                maxWidth: .infinity, minHeight: 60)
+            if busy {
+                ProgressView().controlSize(.small).frame(width: 44, height: 44)
+            } else {
+                Button {
+                    perform { api in try await reloadInvites(api) }
+                } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.foregroundStyle(.white.opacity(0.72)).accessibilityLabel("刷新邀请记录")
+            }
+        }.padding(.top, secret.isEmpty ? 16 : 0)
+        if records.isEmpty && !busy && issue.isEmpty {
+            Text("暂无邀请记录").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 64)
         }
         ForEach(records.indices, id: \.self) { i in
-            let row = records[i]
-            let status = row.text("status")
-            HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(row.text("label") + " ··· " + row.text("suffix"))
-                    Text(
-                        (["used": "已使用", "active": "有效", "expired": "已过期", "revoked": "已撤销"][status] ?? status) + " "
-                            + row.text("member"))
-                    Text("到期 " + Date(timeIntervalSince1970: row.number("expires")).formatted()).font(.caption)
-                }
-                Spacer()
-                if status == "active" {
-                    Button("撤销", role: .destructive) {
-                        perform { api in
-                            _ = try await api.object(
-                                "invitations", body: ["action": "revoke", "id": Int(row.number("id"))])
-                            records = try await api.list("invitations")
-                        }
-                    }.sheetButton(nil)
-                }
-            }.padding(.vertical, 10)
-            Divider()
+            if i > 0 { Divider() }
+            invitationRow(records[i])
         }
     }
+    private func invitationRow(_ row: Object) -> some View {
+        let id = Int(row.number("id"))
+        let status = row.text("status")
+        let suffix = row.text("suffix")
+        let label = row.text("label")
+        let state = ["used": "已使用", "active": "有效", "expired": "已过期", "revoked": "已撤销"][status] ?? status
+        let time = Date(timeIntervalSince1970: row.number(status == "used" ? "used_at" : "expires"))
+        let date = time.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute())
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    if !label.isEmpty { Text(label).lineLimit(1) }
+                    Text("•••• " + suffix).monospaced().fixedSize().layoutPriority(1)
+                    Text(state).font(.system(size: 12))
+                        .foregroundStyle(status == "active" ? app.palette.light : Color.white.opacity(0.63)).fixedSize()
+                }
+                if status == "used" {
+                    Text(row.text("member") + " · " + date + " 注册").font(.caption).foregroundStyle(.secondary)
+                } else if status != "revoked" {
+                    Text(date + " 到期").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if status == "active" {
+                Button("撤销") { revoking = id }
+                    .font(.system(size: 13)).foregroundStyle(Color(rgb: 0xffb0ab))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                    .accessibilityLabel("撤销尾号 " + suffix + " 的邀请码")
+                    .confirmationDialog(
+                        "撤销后，尾号 " + suffix + " 的邀请码将立即失效。",
+                        isPresented: Binding(get: { revoking == id }, set: { if !$0 { revoking = nil } }),
+                        titleVisibility: .visible
+                    ) {
+                        Button("确认撤销", role: .destructive) {
+                            perform { api in
+                                _ = try await api.object("invitations", body: ["action": "revoke", "id": id])
+                                if secret.hasSuffix(suffix) { secret = "" }
+                                try await reloadInvites(api)
+                            }
+                        }
+                        Button("取消", role: .cancel) {}
+                    }
+            }
+        }.frame(minHeight: 44).padding(.vertical, 8)
+    }
     @ViewBuilder var members: some View {
-        if secret.isEmpty {
+        if secret.isEmpty && records.isEmpty {
+            if !busy && issue.isEmpty {
+                Text("暂无可重置的成员账号").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 80)
+            }
+        } else if secret.isEmpty {
             field("成员账号") {
                 Menu {
                     ForEach(records.indices, id: \.self) { i in
@@ -508,7 +557,7 @@ struct Settings: View {
             field("管理员密码") { SecureField("", text: $current) }
             Label("重置后，原密码立即失效，该成员将从所有设备退出登录。", systemImage: "exclamationmark.shield").font(.system(size: 12))
                 .foregroundStyle(.secondary).padding(.top, 5)
-            if records.isEmpty && !busy { Text("暂无可重置的成员账号").foregroundStyle(app.palette.light).padding(.top, 14) }
+
             footer("取消", "确认重置", enabled: !member.isEmpty && !current.isEmpty) { reset = true }
                 .padding(.top, 18)
                 .confirmationDialog("重置后该成员的原密码和所有会话将失效。临时密码 24 小时内有效。", isPresented: $reset, titleVisibility: .visible)
@@ -527,7 +576,7 @@ struct Settings: View {
             }
         } else {
             code
-            Text("临时密码 24 小时内有效，请私下交给成员本人。").font(.caption)
+            Text("临时密码仅显示一次，24 小时内有效。请私下交给成员本人。").font(.caption).foregroundStyle(.secondary).padding(.top, 10)
         }
     }
 }
@@ -538,17 +587,15 @@ extension View {
         return background(.white.opacity(0.067), in: shape).overlay(
             shape.strokeBorder(.white.opacity(0.08), lineWidth: 0.65).allowsHitTesting(false))
     }
-    fileprivate func sheetButton(_ palette: Palette?, danger: Bool = false) -> some View {
-        self.font(.system(size: 14, weight: palette == nil ? .regular : .semibold))
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(palette == nil ? Color.white : Color.ink)
+    fileprivate func sheetButton(_ palette: Palette, danger: Bool = false) -> some View {
+        self.font(.system(size: 14, weight: .semibold))
+            .padding(.horizontal, 20).frame(maxWidth: .infinity, minHeight: 46)
+            .foregroundStyle(Color.ink)
             .background(
                 LinearGradient(
-                    colors: palette == nil
-                        ? [.white.opacity(0.12), .white.opacity(0.07)]
-                        : [.white, danger ? Color(rgb: 0xffaaa4) : (palette?.light ?? .white)], startPoint: .topLeading,
-                    endPoint: .bottomTrailing),
-                in: Capsule()
-            ).frame(minHeight: 44).contentShape(Capsule())
+                    colors: [.white, danger ? Color(rgb: 0xffaaa4) : palette.light], startPoint: .topLeading,
+                    endPoint: .bottomTrailing), in: Capsule()
+            )
+            .contentShape(Capsule())
     }
 }

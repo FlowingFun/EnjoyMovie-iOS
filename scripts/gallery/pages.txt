@@ -28,3 +28,6 @@ invites
 reset
 logout
 home-tide
+invite-created
+invite-list
+reset-filled

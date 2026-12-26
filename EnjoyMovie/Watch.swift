@@ -309,7 +309,6 @@ struct Watch: View {
         return HStack(spacing: 12) {
             Artwork(film: film).frame(width: 58, height: 87).clipShape(RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 6) {
-                SectionMark("正在播放")
                 Text(film.name).font(.system(size: 24, weight: .semibold, design: .serif)).frame(minHeight: 28)
                     .lineLimit(2)
                 Text(

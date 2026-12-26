@@ -4,9 +4,21 @@ import SwiftUI
 @MainActor enum Gallery {
     static var started = false
     static var screen = "startup"
-    static let pages = ["account":"我的账号","edit":"编辑资料","password":"修改密码","invites":"邀请码管理","reset":"重置成员密码","logout":"我的账号"]
+    static let pages = ["invite-created":"邀请码管理","invite-list":"邀请码管理","reset-filled":"重置成员密码","account":"我的账号","edit":"编辑资料","password":"修改密码","invites":"邀请码管理","reset":"重置成员密码","logout":"我的账号"]
     static let selectedTab = ["movies":1,"series":2,"favorites":3,"favorites-empty":3,"history":4,"history-edit":4,"history-empty":4,"search":5,"results":5,"no-results":5]
     static let settingsTabs = ["themes":0,"options":1,"admin":2]
+    static var records: [Object] {
+        let active: Object = ["id":4,"suffix":"DEMO","expires":1810029600,"status":"active"]
+        switch screen {
+        case "reset-filled": return [["id":2,"username":"guest"]]
+        case "invite-created": return [active]
+        case "invite-list":
+            return [active, ["id":3,"suffix":"TEST","status":"used","used_at":1809360000,"member":"guest"],
+                    ["id":2,"suffix":"PAST","status":"expired","expires":1809192600],
+                    ["id":1,"suffix":"VOID","status":"revoked"]]
+        default: return []
+        }
+    }
     static func make(_ page:String) -> Session {
         screen = page
         let app = Session()

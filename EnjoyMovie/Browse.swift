@@ -174,7 +174,7 @@ struct Shelf: View {
         let list = films
         VStack(alignment: .leading, spacing: 0) {
             heading(list.count)
-            if library || !emptyShelf { choices }
+            if !editing && (library || !emptyShelf) { choices }
             if list.isEmpty {
                 empty
             } else if history {
@@ -183,11 +183,13 @@ struct Shelf: View {
                         HStack(spacing: 8) {
                             ResultRow(film: film, history: true, editing: editing)
                             if editing {
-                                Button("移除") {
+                                Button {
                                     remove = film
                                     confirm = true
-                                }.font(.system(size: 13)).frame(width: 45, height: 44).foregroundStyle(
-                                    Color(rgb: 0xff998f))
+                                } label: {
+                                    Image(systemName: "minus.circle").frame(width: 44, height: 44).contentShape(
+                                        Rectangle())
+                                }.accessibilityLabel("移除" + film.name).foregroundStyle(Color(rgb: 0xffa69e))
                             }
                         }
                     }
@@ -209,6 +211,7 @@ struct Shelf: View {
                 Button("取消", role: .cancel) {}
             }
             .task(id: "\(app.catalog.revision)-\(order)-\(filter)") { await updateOrder() }
+            .onChange(of: list.isEmpty) { _, empty in if empty { editing = false } }
             .onChange(of: app.topOnly, initial: true) { _, showTop in
                 if showTop && title == "电影" {
                     filter = "豆瓣 TOP 200"
@@ -356,15 +359,9 @@ struct ResultRow: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if !editing {
-                    Image(systemName: "play.fill").font(.system(size: 13)).frame(width: 36, height: 36).background(
-                        app.palette.accent.opacity(0.12), in: Circle()
-                    )
-                    .foregroundStyle(app.palette.light).accessibilityHidden(true)
-                }
             }.padding(.vertical, 6).contentShape(Rectangle())
-                .overlay(alignment: .bottom) { Divider().offset(y: 6) }
-        }.buttonStyle(.plain).contextMenu { Button("详情") { app.details = film } }
+
+        }.accessibilityHint("播放影片").buttonStyle(.plain).contextMenu { Button("详情") { app.details = film } }
     }
 }
 
@@ -390,12 +387,12 @@ struct Search: View {
                         focus = false
                     } label: {
                         HStack(spacing: 7) {
-                            Text(String(format: "%02d", i + 1)).font(.system(size: 16, weight: .medium, design: .serif))
-                                .italic().foregroundStyle(app.palette.light).frame(width: 26)
+                            Image(systemName: "arrow.up.left").font(.system(size: 12)).foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                             Text(word).font(.system(size: 14)).lineLimit(1).minimumScaleFactor(0.78)
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                        .overlay(alignment: .bottom) { Divider() }
+
                 }
             }
         }

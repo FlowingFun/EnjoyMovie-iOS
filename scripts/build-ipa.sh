@@ -6,7 +6,7 @@ out=$(mktemp -d "$PWD/build/archive.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 xcodebuild -project EnjoyMovie.xcodeproj -scheme EnjoyMovie -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$out/App.xcarchive" \
-  MARKETING_VERSION="${1:-1.4.1}" CURRENT_PROJECT_VERSION="${2:-1}" \
+  MARKETING_VERSION="${1:-1.4.2}" CURRENT_PROJECT_VERSION="${2:-1}" \
   ENJOYMOVIE_API_BASE_URL="${ENJOYMOVIE_API_BASE_URL:-}" CODE_SIGNING_ALLOWED=NO archive
 mkdir "$out/Payload"
 cp -R "$out/App.xcarchive/Products/Applications/EnjoyMovie.app" "$out/Payload/"
