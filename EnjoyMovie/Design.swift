@@ -5,7 +5,7 @@ extension Color {
     init(rgb: Int) {
         self.init(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
     }
-    static let base = Color(rgb: 0x0b0b0e)
+    static let base = Color(rgb: 0x090a0d)
     static let ink = Color(rgb: 0x110e14)
 }
 struct Palette: Identifiable {
@@ -39,15 +39,61 @@ extension Session {
     var palette: Palette { Palette.all.first { $0.id == theme } ?? Palette.all[0] }
 }
 extension View {
-    func glassPanel(_ radius: CGFloat = 28) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(.ultraThinMaterial, in: shape).overlay(shape.stroke(.white.opacity(0.16), lineWidth: 0.7))
+    func glassPanel(_ radius: CGFloat = 28, interactive: Bool = true) -> some View {
+        modifier(CinemaGlass(radius: radius, interactive: interactive))
     }
-    func movieButton(_ palette: Palette, primary: Bool = true) -> some View {
-        self.font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 45)
-            .foregroundStyle(primary ? Color.ink : Color.white)
-            .background { if primary { palette.gradient } else { Color.white.opacity(0.12) } }
-            .clipShape(RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())
+    func pearl() -> some View {
+        self.foregroundStyle(Color.ink)
+            .background(
+                LinearGradient(colors: [.white, Color(rgb: 0xe9e9ec)], startPoint: .top, endPoint: .bottom),
+                in: Capsule()
+            )
+            .overlay(Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 0.8))
+            .contentShape(Capsule())
+    }
+}
+
+private struct CinemaGlass: ViewModifier {
+    let radius: CGFloat
+    let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) var opaque
+    @ViewBuilder func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if opaque {
+            content.background(Color(rgb: 0x26262c), in: shape)
+        } else if #available(iOS 26.0, *) {
+            if interactive {
+                content.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                content.glassEffect(.regular, in: shape)
+            }
+        } else {
+            content.background(.ultraThinMaterial, in: shape)
+                .overlay(
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.54), .white.opacity(0.08), .white.opacity(0.23)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.85
+                    ).allowsHitTesting(false)
+                )
+                .shadow(color: .black.opacity(0.20), radius: 12, y: 6)
+        }
+    }
+}
+
+struct GlassGroup<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        if #available(iOS 26.0, *) { GlassEffectContainer(spacing: 6) { content } } else { content }
+    }
+}
+
+struct Wordmark: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            CinemaMark().fill(.white, style: FillStyle(eoFill: true)).frame(width: 24, height: 23)
+            Text("Enjoy Movie").font(.system(size: 19, weight: .semibold)).tracking(-0.55)
+        }.foregroundStyle(.white).shadow(color: .black.opacity(0.22), radius: 8, y: 2)
     }
 }
 
@@ -97,6 +143,7 @@ struct Artwork: View {
     var wide = false
     var large = false
     var fit = false
+    var focalY: CGFloat = 0.5
     @State private var image: UIImage?
     var body: some View {
         let item = app.catalog.lookup(film)
@@ -110,7 +157,16 @@ struct Artwork: View {
         ).overlay {
             if fit { Color.black }
             if let image {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
+                GeometryReader { geometry in
+                    let rect = geometry.size
+                    let sx = rect.width / max(1, image.size.width)
+                    let sy = rect.height / max(1, image.size.height)
+                    let scale = fit ? min(sx, sy) : max(sx, sy)
+                    let w = image.size.width * scale
+                    let h = image.size.height * scale
+                    Image(uiImage: image).resizable().frame(width: w, height: h)
+                        .offset(x: (rect.width - w) * 0.5, y: (rect.height - h) * focalY)
+                }
             } else if !large {
                 Text(film.name).font(.system(.headline, design: .serif)).multilineTextAlignment(.center).padding(6)
             }
@@ -137,41 +193,58 @@ struct Avatar: View {
     @Environment(Session.self) var app
     var body: some View {
         ZStack {
-            app.palette.gradient
+            LinearGradient(
+                colors: [app.palette.light.opacity(0.36), app.palette.accent.opacity(0.06)], startPoint: .topLeading,
+                endPoint: .bottom)
             if !defaultOnly, let encoded = app.user.text("avatar").split(separator: ",").last,
                 let bytes = Data(base64Encoded: String(encoded)), let photo = UIImage(data: bytes)
             {
                 Image(uiImage: photo).resizable()
             } else {
                 Text(String(app.user.text("username").prefix(1)).uppercased()).font(
-                    .system(size: min(25, size * 0.48), weight: .bold)
-                ).foregroundStyle(Color.ink)
+                    .system(size: min(25, size * 0.46), weight: .semibold)
+                ).foregroundStyle(.white)
             }
-        }.frame(width: size, height: size).clipShape(Circle()).overlay(Circle().stroke(.white.opacity(0.4)))
+        }.frame(width: size, height: size).clipShape(Circle()).glassPanel(size / 2)
     }
 }
 
 struct MovieActions: View {
     @Environment(Session.self) var app
     let film: Film
+    var showInfo = false
     var body: some View {
         let saved = app.profile.saved(film)
-        HStack(spacing: 12) {
-            Button {
-                app.playing = film
-            } label: {
-                Label(app.profile.position(film).isEmpty ? "立即播放" : "继续播放", systemImage: "play.fill").movieButton(
-                    app.palette)
-            }
-            Button {
-                app.favorite(film)
-            } label: {
-                HStack {
-                    Image(systemName: saved ? "heart.fill" : "heart").foregroundStyle(saved ? Color.red : .white)
-                    Text(saved ? "已收藏" : "收藏")
-                }.movieButton(app.palette, primary: false)
-            }
-        }.frame(maxWidth: 360)
+        GlassGroup {
+            HStack(spacing: 12) {
+                Button {
+                    app.playing = film
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "play.fill").font(.system(size: 16))
+                        Text(app.profile.position(film).isEmpty ? "立即播放" : "继续播放")
+                            .font(.system(size: 16, weight: .semibold))
+                    }.frame(maxWidth: .infinity, minHeight: 50).pearl()
+                }
+                Button {
+                    app.favorite(film)
+                } label: {
+                    Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(saved ? app.palette.light : .white).frame(width: 50, height: 50).glassPanel()
+                        .symbolEffect(.bounce, value: saved)
+                }.accessibilityLabel(saved ? "取消收藏" : "收藏")
+                if showInfo {
+                    Button {
+                        app.details = film
+                    } label: {
+                        Image(systemName: "info.circle").font(.system(size: 22, weight: .medium)).foregroundStyle(
+                            .white
+                        )
+                        .frame(width: 50, height: 50).glassPanel()
+                    }.accessibilityLabel("详情")
+                }
+            }.buttonStyle(.plain).frame(maxWidth: 356)
+        }
     }
 }
 
@@ -201,10 +274,10 @@ struct BrandMark: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Image(systemName: "play.fill").resizable().foregroundStyle(.white)
+                Image(systemName: "play.fill").resizable().foregroundStyle(.clear)
                     .frame(width: geo.size.width * 0.45, height: geo.size.height * 0.53)
                     .offset(x: geo.size.width * 0.08)
-                CinemaMark().fill(app.palette.gradient, style: FillStyle(eoFill: true))
+                CinemaMark().fill(.white, style: FillStyle(eoFill: true))
             }
         }.accessibilityLabel("Enjoy Movie")
     }

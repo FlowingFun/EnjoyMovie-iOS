@@ -264,7 +264,7 @@ struct Watch: View {
         return HStack(spacing: 12) {
             Artwork(film: film).frame(width: 54, height: 81).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 6) {
-                Text(film.name).font(.system(size: 21, weight: .bold)).frame(minHeight: 28).lineLimit(2)
+                Text(film.name).font(.system(size: 23, weight: .bold)).frame(minHeight: 28).lineLimit(2)
                 Text(
                     [film.year, film.kind, model.info.text("duration")].filter { !$0.isEmpty }.joined(
                         separator: "  ·  ")
@@ -277,8 +277,7 @@ struct Watch: View {
             } label: {
                 Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 19))
                     .foregroundStyle(saved ? app.palette.accent : .white)
-                    .frame(width: 45, height: 45).background(.white.opacity(0.025), in: Circle()).overlay(
-                        Circle().stroke(.white.opacity(0.16)))
+                    .frame(width: 46, height: 46).glassPanel()
             }.accessibilityLabel(saved ? "取消收藏" : "收藏")
         }
     }

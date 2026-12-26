@@ -141,21 +141,24 @@ struct Transport: View {
             .onTapGesture(count: 2) { jump(seconds) }
             .onTapGesture { if visible { visible = false } else { show() } }
     }
-    @Environment(\.cinemaWidth) var appWidth
     var top: some View {
         HStack(spacing: 8) {
             Button {
                 if full { full = false } else if cinema { cinema = false } else { app.playing = nil }
             } label: {
-                Image(systemName: "chevron.left").frame(width: 45, height: 45).background(
-                    Color.base.opacity(0.75), in: Circle())
+                Image(systemName: "chevron.left").frame(width: 45, height: 45).glassPanel()
             }.accessibilityLabel("返回")
             if full { Text(film.name).font(.subheadline.bold()).lineLimit(1) }
             Spacer()
-            if !full && (cinema || appWidth > 600) {
-                Button(cinema ? "退出影院模式" : "影院模式") { cinema.toggle() }.font(.caption)
+            if !full {
+                Button {
+                    cinema.toggle()
+                } label: {
+                    Image(systemName: cinema ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                        .frame(width: 45, height: 45).glassPanel()
+                }.accessibilityLabel(cinema ? "退出影院模式" : "影院模式")
             }
-            AirPlayButton().frame(width: 45, height: 45).background(Color.base.opacity(0.75), in: Circle())
+            AirPlayButton().frame(width: 45, height: 45).glassPanel()
         }.padding(.horizontal, 12).padding(.top, 10).background(
             LinearGradient(colors: [.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom))
     }
@@ -163,7 +166,7 @@ struct Transport: View {
         VStack(spacing: 0) {
             if duration <= 0 {
                 Capsule().fill(.white.opacity(0.17)).frame(height: 4).overlay(alignment: .leading) {
-                    Circle().fill(app.palette.accent.opacity(0.5)).frame(width: 13, height: 13)
+                    Circle().fill(.white.opacity(0.7)).frame(width: 13, height: 13)
                 }.frame(height: 24)
             } else {
                 Slider(
@@ -172,7 +175,7 @@ struct Transport: View {
                         scrubbing = editing
                         if !editing { seek(time) }
                     }
-                ).disabled(duration <= 0).tint(app.palette.accent).frame(height: 24)
+                ).disabled(duration <= 0).tint(.white).frame(height: 24)
             }
             HStack(spacing: 0) {
                 Text(clock(time) + " / " + clock(duration)).font(.caption.monospacedDigit()).lineLimit(1)

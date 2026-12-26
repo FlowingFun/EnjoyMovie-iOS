@@ -24,7 +24,7 @@ struct Cinema: View {
             ZStack(alignment: .top) {
                 if app.tab != 0 && app.details == nil {
                     RadialGradient(
-                        colors: [app.palette.accent.opacity(0.16), .clear], center: UnitPoint(x: 0.08, y: 0),
+                        colors: [app.palette.light.opacity(0.105), .clear], center: UnitPoint(x: 0.08, y: 0),
                         startRadius: 0, endRadius: geo.size.width * 0.77
                     ).ignoresSafeArea()
                 }
@@ -43,14 +43,20 @@ struct Cinema: View {
                                     minHeight: max(
                                         310,
                                         wide || geo.size.height < 440
-                                            ? geo.size.height * 0.74 : min(460, max(220, screen * 0.41)) + 216
+                                            ? geo.size.height * 0.74 : min(458, max(218, screen * 0.405)) + 187
                                     ))
-                                VStack(alignment: .leading, spacing: 26) { HomeRails() }.padding(.top, 4)
+                                VStack(alignment: .leading, spacing: 26) { HomeRails() }.padding(.top, 14)
                             case 5: Search(typing: $typing)
                             default: Shelf(title: tabs[app.tab]).id(app.tab)
                             }
                         }.overlay(alignment: .topTrailing) {
-                            if !wide && app.tab != 5 { accountButton }
+                            if !wide && app.tab != 5 {
+                                if app.tab == 0 {
+                                    Wordmark().frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 24)
+                                        .padding(.top, 26)
+                                }
+                                accountButton
+                            }
                         }.padding(.top, wide && app.tab != 0 ? 64 : 0).padding(.bottom, 95)
                     }.id(app.tab).scrollClipDisabled(app.tab == 0).refreshable { await app.refresh() }
                         .scrollDismissesKeyboard(.interactively)
@@ -61,13 +67,13 @@ struct Cinema: View {
                 }
                 if !full && (!typing || app.tab != 5) && !(wide && app.playing != nil) {
                     navigation(wide, geo.size.width)
-                        .padding(.top, wide ? 10 : 0).padding(.bottom, wide ? 0 : 13)
+                        .padding(.top, wide ? 10 : 0).padding(.bottom, wide ? 0 : 5)
                         .frame(maxHeight: .infinity, alignment: wide ? .top : .bottom)
                 }
             }.environment(\.cinemaWidth, geo.size.width)
         }
         .allowsHitTesting(!app.settings).accessibilityHidden(app.settings)
-        .blur(radius: app.settings ? 11 : 0)
+        .blur(radius: app.settings ? 4 : 0)
         .overlay { if app.settings { Settings().transition(.move(edge: .bottom)) } }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: app.settings)
 
@@ -76,45 +82,45 @@ struct Cinema: View {
         Button {
             app.settings = true
         } label: {
-            Avatar().frame(width: 44, height: 44)
+            Avatar(size: 40).frame(width: 44, height: 44)
         }
         .accessibilityLabel("个人设置").padding(.trailing, 20).padding(.top, app.tab == 5 ? 20 : 17)
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
-    func geoNavWidth(_ width: CGFloat) -> CGFloat { max(344, width * 0.40) }
+    @Namespace private var selection
+    private func item(_ index: Int, wide: Bool) -> some View {
+        let selected = app.tab == index
+        return Button {
+            typing = false
+            app.playing = nil
+            app.details = nil
+            app.tab = index
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icons[index]).symbolVariant(selected ? .fill : .none)
+                    .font(.system(size: wide ? 16 : 20, weight: selected ? .semibold : .medium))
+                if wide && index != 5 { Text(index == 3 ? "收藏" : tabs[index]).font(.system(size: 15, weight: .medium)) }
+            }.lineLimit(1).foregroundStyle(.white.opacity(selected ? 1 : 0.83))
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background {
+                    if selected {
+                        Capsule().fill(.white.opacity(0.20))
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.7))
+                            .matchedGeometryEffect(id: "tab", in: selection)
+                    }
+                }.contentShape(Capsule())
+        }.accessibilityLabel(tabs[index]).accessibilityAddTraits(selected ? .isSelected : [])
+    }
     func navigation(_ wide: Bool, _ width: CGFloat) -> some View {
-        let navWidth = min(width * 0.96, max(306, min(396, width * 0.9)))
-        let ratio: CGFloat = app.tab == 3 ? 1.94 : 1.55
-        let unit = (navWidth - 10) / (5 + ratio)
-        return HStack(spacing: 0) {
-            ForEach(tabs.indices, id: \.self) { index in
-                let selected = app.tab == index
-                Button {
-                    typing = false
-                    app.playing = nil
-                    app.details = nil
-                    app.tab = index
-                } label: {
-                    HStack(spacing: 4) {
-                        if !wide || index == 5 {
-                            Image(systemName: icons[index]).font(.system(size: width < 359 ? 14 : 15))
-                        }
-                        if (wide && index != 5) || (!wide && selected) {
-                            Text(tabs[index]).font(.system(size: wide ? 15 : 12, weight: .semibold)).lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                    }.foregroundStyle(selected ? app.palette.light : .white)
-                        .frame(
-                            minWidth: wide ? 40 : 0, maxWidth: .infinity,
-                            minHeight: 38
-                        )
-                        .background(selected ? app.palette.light.opacity(0.13) : Color.clear, in: Capsule())
-                        .frame(width: wide ? nil : unit * (selected ? ratio : 1), height: 46).contentShape(Rectangle())
-                }.accessibilityLabel(tabs[index]).accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }.padding(.horizontal, 5).frame(
-            width: wide ? min(434, geoNavWidth(width)) : min(width * 0.96, max(306, min(396, width * 0.9))), height: 48
-        ).background(Color.base.opacity(0.59), in: Capsule()).glassPanel()
+        GlassGroup {
+            HStack(spacing: 12) {
+                HStack(spacing: 0) {
+                    ForEach(0..<5, id: \.self) { index in item(index, wide: wide) }
+                }.padding(5).glassPanel(32)
+                item(5, wide: wide).padding(5).frame(width: 56).glassPanel(30)
+            }.frame(width: wide ? 560 : min(392, width * 0.91)).buttonStyle(.plain)
+                .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.79), value: app.tab)
+        }.shadow(color: .black.opacity(0.20), radius: 14, y: 6)
     }
 }
 
@@ -126,97 +132,86 @@ struct Spotlight: View {
     let login: Bool
     let wide: Bool
     let topInset: CGFloat
+    var loginCanvas: CGFloat = 0
     @State private var index = 0
     @State private var paused = false
     private var film: Film { Film.features[index] }
     private var running: Bool { !paused && phase == .active && app.playing == nil && !app.settings }
     var body: some View {
-        let thumbs = login || wide
-        let titleSize: CGFloat = wide ? 54 : min(56, width * (login ? 0.095 : 0.116))
-        VStack(alignment: thumbs ? .leading : .center, spacing: 0) {
+        let thumbs = wide
+        let titleSize: CGFloat = wide ? 58 : min(48, width * (login ? 0.09 : 0.118))
+        VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: wide ? 60 : 70)
-            Text(film.data.text("english")).font(.system(size: 10, weight: .medium)).tracking(3.4).frame(height: 14)
+            Text(film.data.text("english")).font(.system(size: 10, weight: .semibold)).tracking(3)
+                .foregroundStyle(.white.opacity(0.82)).frame(height: 16)
             Text(film.name.replacingOccurrences(of: "蝙蝠侠：", with: ""))
-                .font(.custom("STSongti-SC-Bold", size: titleSize)).tracking(2).lineLimit(1).minimumScaleFactor(0.65)
-                .frame(height: titleSize * 1.18).padding(.top, login ? 5 : 6)
+                .font(.system(size: titleSize, weight: .bold, design: .serif)).tracking(1.2).lineLimit(1)
+                .minimumScaleFactor(0.65).frame(height: titleSize * 1.28).padding(.top, 5)
             if !login || wide {
-                HStack(spacing: 9) {
-                    Text([film.year, film.data.text("duration"), film.genre].joined(separator: "  ·  "))
-                    if !login {
-                        Button {
-                            app.details = film
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text("详情")
-                                Image(systemName: "chevron.right").font(.system(size: 10))
-                            }
-                            .frame(width: 55, height: 44)
-                        }.foregroundStyle(.white)
-                    }
-                }.font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.75).frame(height: 44)
+                Text([film.year, film.data.text("duration"), film.genre].joined(separator: "   ·   "))
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1).minimumScaleFactor(0.75).frame(height: 24).padding(.top, 6)
             }
             if !login {
                 if wide, !app.catalog.lookup(film).data.text("description").isEmpty {
                     Text(app.catalog.lookup(film).data.text("description")).lineLimit(3).frame(maxWidth: 400).font(
-                        .subheadline)
+                        .subheadline
+                    ).padding(.top, 8)
                 }
-                MovieActions(film: film).padding(.top, 7)
+                MovieActions(film: film, showInfo: true).padding(.top, 22)
             }
-            HStack(spacing: thumbs ? max(6, min(19, (width * 0.86 - 225) / 5)) : 0) {
+            HStack(spacing: thumbs ? 16 : 0) {
                 ForEach(Film.features.indices, id: \.self) { i in
                     Button {
                         index = i
                     } label: {
                         if thumbs {
-                            Artwork(film: Film.features[i], wide: true).frame(width: 39, height: 59)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                            Artwork(film: Film.features[i]).frame(width: 40, height: 60)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 9).stroke(
-                                        i == index ? app.palette.light : .clear, lineWidth: 2
-                                    ).padding(-4)
+                                    RoundedRectangle(cornerRadius: 10).stroke(
+                                        i == index ? .white : .clear, lineWidth: 1.5
+                                    ).padding(-3)
                                 )
-                                .opacity(i == index ? 1 : 0.47).offset(y: i == index ? -5 : 0)
+                                .opacity(i == index ? 1 : 0.53)
                         } else {
-                            Circle().fill(i == index ? app.palette.light : .white.opacity(0.48))
-                                .frame(width: i == index ? 6 : 4, height: i == index ? 6 : 4)
-                                .frame(width: 17, height: 17)
-                                .overlay(Circle().stroke(i == index ? .white.opacity(0.28) : .clear, lineWidth: 1))
-                                .frame(width: 21, height: 44).contentShape(Rectangle())
+                            Capsule().fill(.white.opacity(i == index ? 1 : 0.42))
+                                .frame(width: i == index ? 21 : 5, height: 5)
+                                .frame(width: i == index ? 30 : 16, height: 44).contentShape(Rectangle())
                         }
                     }.accessibilityLabel(Film.features[i].name)
                 }
                 Button {
                     paused.toggle()
                 } label: {
-                    Image(systemName: paused ? "play.fill" : "pause.fill").font(.system(size: thumbs ? 13 : 10))
-                        .foregroundStyle(.white.opacity(thumbs ? 0.9 : 0.56)).frame(width: 30, height: 30)
-                        .overlay(Circle().stroke(.white.opacity(thumbs ? 0.55 : 0)))
-                        .frame(width: thumbs ? 30 : 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: paused ? "play.fill" : "pause.fill").font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.65)).frame(width: 35, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel(paused ? "继续轮播" : "暂停轮播")
-            }.padding(.top, thumbs ? 17 : 2).offset(x: thumbs ? 0 : 22)
-        }.padding(.horizontal, wide ? 36 : width * (login ? 0.07 : 0.05)).padding(.bottom, wide ? 20 : 0)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: thumbs ? .bottomLeading : .bottom)
+            }.padding(.top, thumbs ? 17 : 4).frame(maxWidth: .infinity, alignment: thumbs || login ? .leading : .center)
+                .animation(reduce ? nil : .easeInOut(duration: 0.27), value: index)
+        }.padding(.horizontal, wide ? 36 : width * 0.061).padding(.bottom, wide ? 20 : 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .background {
                 GeometryReader { geo in
                     let h = geo.size.height + topInset
-                    ZStack(alignment: .top) {
-                        Color.base
+                    let canvas = login && !wide ? max(h, loginCanvas) : h
+                    ZStack {
                         Artwork(film: film, wide: true, large: true).id(index).transition(.opacity)
-                            .frame(height: login && !wide ? h * 1.34 : h * 0.88)
                         if wide {
-                            LinearGradient(colors: [Color.base, .clear], startPoint: .leading, endPoint: .trailing)
+                            LinearGradient(
+                                colors: [Color.base.opacity(0.82), .clear], startPoint: .leading, endPoint: .trailing)
                         }
                         LinearGradient(
                             stops: [
-                                .init(color: .black.opacity(login ? 0.54 : 0.31), location: 0),
-                                .init(color: .clear, location: login ? 0.2 : 0.19),
-                                .init(color: .clear, location: login ? 0.25 : 0.28),
-                                .init(color: .black.opacity(0.23), location: 0.48),
-                                .init(color: .base.opacity(0.68), location: 0.68),
-                                .init(color: .base, location: login ? 1 : 0.88),
+                                .init(color: .black.opacity(0.56), location: 0),
+                                .init(color: .clear, location: 0.3),
+                                .init(color: .black.opacity(0.08), location: 0.43),
+                                .init(color: .base.opacity(0.47), location: 0.66),
+                                .init(color: .base.opacity(0.62), location: 0.85),
+                                .init(color: .base, location: 1),
                             ], startPoint: .top, endPoint: .bottom)
-                    }.frame(height: login && !wide ? h * 1.34 : h).offset(y: -topInset)
-                }.animation(reduce ? nil : .easeInOut(duration: 0.45), value: index)
+                    }.frame(height: canvas).offset(y: -topInset)
+                }.animation(reduce ? nil : .easeInOut(duration: 0.55), value: index)
             }
             .contentShape(Rectangle())
             .simultaneousGesture(
@@ -267,7 +262,7 @@ struct Rail: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 13) {
                 HStack {
-                    Text(title).font(.system(size: 18, weight: .bold)).frame(height: 28)
+                    Text(title).font(.system(size: 21, weight: .bold)).frame(height: 30)
                     Spacer()
                     if title == "豆瓣 TOP 200" {
                         Button("查看全部 ›") {
@@ -277,13 +272,13 @@ struct Rail: View {
                     }
                 }.padding(.horizontal, 20)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 9) {
+                    LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { film in
                             Tile(
                                 film: film, wide: wide,
                                 rank: title == "电影 TOP 10" ? (items.firstIndex { $0.id == film.id } ?? 0) + 1 : 0
                             )
-                            .frame(width: min(240, width * (wide ? 0.58 : 0.296)))
+                            .frame(width: min(240, width * (wide ? 0.62 : 0.32)))
                         }
                     }.padding(.horizontal, 20)
                 }
@@ -304,11 +299,13 @@ struct Tile: View {
             app.playing = film
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Artwork(film: film, wide: wide).aspectRatio(wide ? 16 / 9 : 2 / 3, contentMode: .fit)
-                    .overlay(alignment: .bottomLeading) {
-                        if rank > 0 { Text("\(rank)").font(.largeTitle.bold().italic()).shadow(radius: 4).padding(6) }
-                        if wide { ProgressBadge(pos: pos, film: film) }
-                    }.clipShape(RoundedRectangle(cornerRadius: 8))
+                Artwork(film: film, wide: wide, focalY: wide ? 0.31 : 0.5).aspectRatio(
+                    wide ? 16 / 9 : 2 / 3, contentMode: .fit
+                )
+                .overlay(alignment: .bottomLeading) {
+                    if rank > 0 { Text("\(rank)").font(.largeTitle.bold().italic()).shadow(radius: 4).padding(6) }
+                    if wide { ProgressBadge(pos: pos, film: film) }
+                }.clipShape(RoundedRectangle(cornerRadius: 14))
                 Text(film.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).frame(height: 20).padding(
                     .top, 7)
                 if metadata || wide {
@@ -376,7 +373,7 @@ struct FilmInfo: View {
                 Rail(title: "相关推荐", items: app.catalog.related(film))
             }.padding(.bottom, 100)
                 .background(alignment: .top) {
-                    Artwork(film: film, wide: true, large: true).frame(height: height)
+                    Artwork(film: film, wide: true, large: true, focalY: 0.35).frame(height: height)
                         .overlay(
                             LinearGradient(
                                 colors: [.black.opacity(0.22), .clear, .base.opacity(0.77), .base], startPoint: .top,
@@ -388,8 +385,7 @@ struct FilmInfo: View {
             Button {
                 app.details = nil
             } label: {
-                Image(systemName: "chevron.left").foregroundStyle(.white).frame(width: 45, height: 45).background(
-                    .black.opacity(0.43), in: Circle())
+                Image(systemName: "chevron.left").foregroundStyle(.white).frame(width: 45, height: 45).glassPanel()
             }
             .padding(.top, 17).padding(.leading, width * 0.05).accessibilityLabel("返回")
         }.task(id: film.id) {

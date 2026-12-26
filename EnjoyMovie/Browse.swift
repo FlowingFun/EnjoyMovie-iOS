@@ -73,12 +73,13 @@ struct Shelf: View {
                 Text(value).lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.system(size: 10))
-            }.padding(.horizontal, 10).frame(width: width, height: 36).chip()
+            }.padding(.horizontal, 10).frame(width: width, height: 36).foregroundStyle(.white).font(.system(size: 13))
+                .glassPanel(20)
         }
     }
     private func heading(_ count: Int) -> some View {
         HStack(spacing: 9) {
-            Text(title).font(.system(size: library || (history && !emptyShelf) ? 23 : 18, weight: .bold))
+            Text(title).font(.system(size: library || (history && !emptyShelf) ? 26 : 24, weight: .bold))
             if library || (history && !emptyShelf) {
                 Text("\(count) 部").foregroundStyle(.white.opacity(0.65))
             }
@@ -118,7 +119,7 @@ struct Shelf: View {
         VStack(spacing: 0) {
             Image(systemName: history ? "clock.arrow.circlepath" : library ? "film" : "heart")
                 .font(.system(size: 27)).foregroundStyle(app.palette.light).frame(width: 62, height: 62)
-                .background(app.palette.accent.opacity(0.16), in: Circle())
+                .glassPanel(32, interactive: false)
             Text(!emptyShelf ? "暂无符合条件的影片" : history ? "还没有观看记录" : "还没有收藏的影片")
                 .font(.system(size: 18, weight: .bold)).frame(height: 28).padding(.top, 16)
             Text(!emptyShelf ? "请尝试其他筛选条件。" : history ? "开始观看后，可以在这里接着看。" : "在详情页或播放页轻点爱心，收藏喜欢的影片。")
@@ -133,8 +134,7 @@ struct Shelf: View {
                 }
             } label: {
                 Text(emptyShelf ? "浏览影片" : "重置筛选").font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.ink).frame(width: 96, height: 44).background(
-                        app.palette.gradient, in: Capsule())
+                    .frame(width: 120, height: 46).pearl()
             }.padding(.top, 24)
         }.frame(maxWidth: .infinity).padding(.top, 111)
     }
@@ -183,12 +183,10 @@ struct Shelf: View {
 
 extension View {
     func chip(_ selected: Color? = nil) -> some View {
-        self.font(.system(size: 13, weight: selected == nil ? .regular : .semibold))
-            .foregroundStyle(selected ?? .white.opacity(0.89))
-            .background(
-                (selected ?? .white).opacity(selected == nil ? 0.047 : 0.10), in: RoundedRectangle(cornerRadius: 10)
-            )
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.08), lineWidth: 0.65))
+        self.font(.system(size: 13, weight: .medium))
+            .foregroundStyle(selected == nil ? Color.white.opacity(0.87) : Color.ink)
+            .background(Color.white.opacity(selected == nil ? 0.075 : 0.97), in: Capsule())
+            .contentShape(Capsule())
     }
 }
 
@@ -197,7 +195,7 @@ struct PosterGrid: View {
     let films: [Film]
     var body: some View {
         LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: max(3, Int(width / 137))), spacing: 18
+            columns: Array(repeating: GridItem(.flexible(), spacing: 11), count: max(3, Int(width / 137))), spacing: 22
         ) {
             ForEach(films) { Tile(film: $0, metadata: true) }
         }
@@ -252,7 +250,7 @@ struct ResultRow: View {
                     width: min(190, width * (editing ? 0.29 : 0.36))
                 )
                 .overlay(alignment: .bottom) { ProgressBadge(pos: app.profile.position(film), film: film) }
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 8) {
                     Text(film.name).font(.system(size: 15, weight: .semibold)).lineLimit(2)
                     Text(subtitle).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
@@ -330,8 +328,7 @@ struct Search: View {
                 app.tab = app.previousTab
             }.font(.system(size: 14)).foregroundStyle(app.palette.light).frame(width: 45, height: 45)
         }.padding(.leading, 17).padding(.trailing, 12).frame(height: 48)
-            .background(Color(rgb: 0x19171c).opacity(0.82), in: RoundedRectangle(cornerRadius: 15))
-            .overlay(RoundedRectangle(cornerRadius: 15).stroke(.white.opacity(0.18)))
+            .glassPanel(26, interactive: false)
             .padding(.trailing, 53).padding(.top, 18).padding(.bottom, 26)
     }
     var body: some View {

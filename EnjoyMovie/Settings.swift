@@ -33,7 +33,7 @@ struct Settings: View {
             let height = min(740, geo.size.height + geo.safeAreaInsets.bottom - 14, max(screen * 0.88, 642))
             let bottom = max(18, geo.safeAreaInsets.bottom)
             ZStack(alignment: .bottom) {
-                Color.black.opacity(0.48).ignoresSafeArea().onTapGesture { close() }
+                Color.black.opacity(0.39).ignoresSafeArea().onTapGesture { close() }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if !page.isEmpty { subheading }
@@ -53,11 +53,11 @@ struct Settings: View {
                 }
                 .id(page).scrollDismissesKeyboard(.interactively)
                 .frame(maxWidth: 620).frame(height: max(1, height))
-                .background { backdrop }
                 .overlay(alignment: .top) { grip }
-                .clipShape(RoundedRectangle(cornerRadius: 26))
-                .overlay(RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.12), lineWidth: 1))
-                .offset(y: geo.safeAreaInsets.bottom + pull)
+                .glassPanel(36, interactive: false)
+                .background { backdrop.clipShape(RoundedRectangle(cornerRadius: 36)) }
+                .padding(.horizontal, 9)
+                .offset(y: max(0, geo.safeAreaInsets.bottom - 12) + pull)
                 .disabled(busy)
             }
         }
@@ -78,12 +78,12 @@ struct Settings: View {
     }
     private var backdrop: some View {
         ZStack(alignment: .top) {
-            Color(rgb: 0x14141c)
-            LinearGradient(
-                colors: [app.palette.accent.opacity(0.19), .clear], startPoint: .topLeading, endPoint: .center)
-            Artwork(film: app.palette.art).frame(height: page.isEmpty ? 208 : 150)
-                .opacity(page.isEmpty ? 0.52 : 0.34)
+            Color(rgb: 0x0b0d11).opacity(0.88)
+            Artwork(film: app.palette.art).frame(height: 370).blur(radius: 22)
+                .saturation(0.82).opacity(0.56)
                 .mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom))
+            LinearGradient(
+                colors: [app.palette.accent.opacity(0.16), .clear], startPoint: .topLeading, endPoint: .center)
         }.allowsHitTesting(false)
     }
     private var subheading: some View {
@@ -93,7 +93,7 @@ struct Settings: View {
                     open(isEditor ? "我的账号" : "")
                 } label: {
                     Image(systemName: "chevron.left").frame(width: 38, height: 38).background(
-                        .black.opacity(0.38), in: Circle())
+                        .white.opacity(0.11), in: Circle())
                 }.accessibilityLabel("返回")
             }.padding(.top, 26).padding(.bottom, 14)
     }
@@ -130,7 +130,7 @@ struct Settings: View {
         Binding(get: { draft.flag(key) }, set: { draft[key] = $0 })
     }
     @ViewBuilder private func preferences(_ screen: CGFloat) -> some View {
-        Text("个人设置").font(.system(size: 22, weight: .bold)).frame(height: 28).padding(.top, 36)
+        Text("个人设置").font(.system(size: 25, weight: .bold)).frame(height: 28).padding(.top, 36)
         Button {
             open("我的账号")
         } label: {
@@ -153,13 +153,13 @@ struct Settings: View {
                 } label: {
                     Text(labels[i]).font(.system(size: 13, weight: tab == i ? .semibold : .regular))
                         .frame(maxWidth: .infinity, minHeight: 36)
-                        .foregroundStyle(tab == i ? app.palette.light : Color.white.opacity(0.8))
+                        .foregroundStyle(tab == i ? Color.white : Color.white.opacity(0.70))
                         .background(
-                            tab == i ? app.palette.accent.opacity(0.21) : .clear, in: RoundedRectangle(cornerRadius: 13)
+                            tab == i ? Color.white.opacity(0.17) : .clear, in: Capsule()
                         )
                 }
             }
-        }.padding(4).background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 17)).padding(.bottom, 22)
+        }.padding(4).background(.black.opacity(0.20), in: Capsule()).padding(.bottom, 22)
         if tab == 0 {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
                 ForEach(Palette.all) { palette in
@@ -203,18 +203,21 @@ struct Settings: View {
     }
     private func swatch(_ palette: Palette, height: CGFloat) -> some View {
         let selected = app.theme == palette.id
-        return Artwork(film: palette.art).frame(height: height)
+        return palette.gradient.frame(height: height)
+            .overlay { Artwork(film: palette.art, focalY: 0.36).blendMode(.luminosity).opacity(0.82) }
+            .compositingGroup()
             .overlay(
-                LinearGradient(colors: [palette.accent, .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(
+                    colors: [palette.accent.opacity(0.72), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
             )
-            .overlay(LinearGradient(colors: [.clear, Color.base.opacity(0.83)], startPoint: .top, endPoint: .bottom))
+            .overlay(LinearGradient(colors: [.clear, Color.base.opacity(0.74)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(alignment: .bottomLeading) {
                 Text(palette.name).font(.system(size: 14, weight: .semibold)).padding(12)
             }
             .overlay(alignment: .topTrailing) { if selected { Image(systemName: "checkmark").bold().padding(11) } }
             .overlay(
-                RoundedRectangle(cornerRadius: 17).inset(by: -3).stroke(selected ? palette.light : .clear, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 17).inset(by: -3).stroke(selected ? Color.white : .clear, lineWidth: 2)
             )
     }
     private func preference(_ title: String, _ hint: String, _ key: String) -> some View {
@@ -247,7 +250,8 @@ struct Settings: View {
         HStack(spacing: 8) {
             Spacer()
             Button(left) { if let cancel { cancel() } else { open(isEditor ? "我的账号" : "") } }.sheetButton(nil)
-            Button(right, action: submit).sheetButton(app.palette).disabled(!enabled).opacity(enabled ? 1 : 0.45)
+            Button(right, action: submit).sheetButton(app.palette, danger: logout).disabled(!enabled).opacity(
+                enabled ? 1 : 0.45)
         }
     }
     @ViewBuilder var account: some View {
@@ -496,14 +500,16 @@ struct Settings: View {
 
 extension View {
     fileprivate func panel() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 17)
-        return background(.white.opacity(0.035), in: shape).overlay(shape.stroke(.white.opacity(0.09)))
+        let shape = RoundedRectangle(cornerRadius: 20)
+        return background(.white.opacity(0.067), in: shape).overlay(
+            shape.strokeBorder(.white.opacity(0.08), lineWidth: 0.65).allowsHitTesting(false))
     }
-    fileprivate func sheetButton(_ palette: Palette?) -> some View {
+    fileprivate func sheetButton(_ palette: Palette?, danger: Bool = false) -> some View {
         self.font(.system(size: 13, weight: palette == nil ? .regular : .semibold))
             .padding(.horizontal, 16).frame(height: 37)
             .foregroundStyle(palette == nil ? Color.white : Color.ink)
-            .background { if let palette { palette.gradient } else { Color.white.opacity(0.06) } }
-            .clipShape(RoundedRectangle(cornerRadius: 8)).frame(minHeight: 44).contentShape(Rectangle())
+            .background(
+                palette == nil ? Color.white.opacity(0.105) : danger ? Color(rgb: 0xffaaa4) : .white, in: Capsule()
+            ).frame(minHeight: 44).contentShape(Capsule())
     }
 }
