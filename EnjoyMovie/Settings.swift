@@ -20,6 +20,7 @@ struct Settings: View {
     @State private var records: [Object] = []
     @State private var copied = false
     @Environment(\.scenePhase) private var phase
+    @State private var inviteLoadFailed = false
     @State private var revoking: Int?
     @State private var secret = ""
     @State private var member = ""
@@ -119,6 +120,7 @@ struct Settings: View {
         logout = false
         page = destination
         records = []
+        inviteLoadFailed = false
         issue = ""
         secret = ""
         copied = false
@@ -131,8 +133,10 @@ struct Settings: View {
         selection = nil
         photo = nil
         removeAvatar = false
-        if destination == "邀请码管理" || destination == "重置成员密码" {
-            perform { api in records = try await api.list(destination == "邀请码管理" ? "invitations" : "members") }
+        if destination == "邀请码管理" {
+            perform { api in try await reloadInvites(api) }
+        } else if destination == "重置成员密码" {
+            perform { api in records = try await api.list("members") }
         }
     }
     func perform(_ body: @escaping @MainActor (Service) async throws -> Void) {
@@ -436,9 +440,19 @@ struct Settings: View {
         }.padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 5).panel()
     }
     private func reloadInvites(_ api: Service) async throws {
-        let rows = try await api.list("invitations")
-        try Task.checkCancellation()
-        guard page == "邀请码管理", app.api?.token == api.token else { return }
+        let rows: [Object]
+        do {
+            rows = try await api.list("invitations")
+        } catch Failure.expired {
+            throw Failure.expired
+        } catch {
+            if !Task.isCancelled && page == "邀请码管理" && app.api?.token == api.token {
+                inviteLoadFailed = true
+            }
+            return
+        }
+        guard !Task.isCancelled, page == "邀请码管理", app.api?.token == api.token else { return }
+        inviteLoadFailed = false
         if !(records as NSArray).isEqual(to: rows) { records = rows }
         if !secret.isEmpty
             && !rows.contains(where: {
@@ -472,19 +486,10 @@ struct Settings: View {
                     .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle())
             }.font(.system(size: 13))
         }
-        HStack {
+        HStack(spacing: 10) {
             Text("邀请记录").font(.system(size: 15, weight: .semibold))
-            Spacer()
-            if busy {
-                ProgressView().controlSize(.small).frame(width: 44, height: 44)
-            } else {
-                Button {
-                    perform { api in try await reloadInvites(api) }
-                } label: {
-                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44).contentShape(Rectangle())
-                }.foregroundStyle(.white.opacity(0.72)).accessibilityLabel("刷新邀请记录")
-            }
-        }.padding(.top, secret.isEmpty ? 16 : 0)
+            if busy { ProgressView().controlSize(.small) }
+        }.frame(minHeight: 32).padding(.top, secret.isEmpty ? 20 : 4)
             .task(id: phase == .active && !busy && revoking == nil) {
                 // The task lives with this page and is cancelled on edits, dismissal or backgrounding.
                 guard phase == .active, !busy, revoking == nil, let api = app.api else { return }
@@ -496,12 +501,21 @@ struct Settings: View {
                         if !Task.isCancelled { app.handle(Failure.expired, api) }
                         return
                     } catch {
-                        // Keep the last known state during transient connection failures.
-                        if Task.isCancelled { return }
+                        return
                     }
                 }
             }
-        if records.isEmpty && !busy && issue.isEmpty {
+        if inviteLoadFailed {
+            HStack {
+                Text("暂时无法更新记录").foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    perform { api in try await reloadInvites(api) }
+                } label: {
+                    Text("重试").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }.foregroundStyle(app.palette.light)
+            }
+        } else if records.isEmpty && !busy && issue.isEmpty {
             Text("暂无邀请记录").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 64)
         }
         ForEach(records.indices, id: \.self) { i in
