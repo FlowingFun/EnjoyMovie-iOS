@@ -15,6 +15,7 @@ struct Cinema: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var typing = false
     @State private var full = false
+    @State private var visited = Set<Int>()
     private let tabs = ["首页", "电影", "剧集", "我的收藏", "历史", "搜索"]
     private let icons = ["house", "movieclapper", "tv", "heart", "clock.arrow.circlepath", "magnifyingglass"]
     var body: some View {
@@ -22,45 +23,21 @@ struct Cinema: View {
             let wide = geo.size.width >= 791
             let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
             ZStack(alignment: .top) {
-                if app.tab != 0 && app.details == nil {
-                    RadialGradient(
-                        colors: [app.palette.light.opacity(0.105), .clear], center: UnitPoint(x: 0.08, y: 0),
-                        startRadius: 0, endRadius: geo.size.width * 0.77
-                    ).ignoresSafeArea()
+                CinemaLight()
+                // Stable scroll containers retain offsets, decoded posters and filters.
+                ForEach(0..<6, id: \.self) { index in
+                    if index == app.tab || visited.contains(index) {
+                        let active = index == app.tab && app.details == nil && app.playing == nil
+                        page(index, geo: geo, wide: wide, screen: screen)
+                            .opacity(index == app.tab && app.details == nil ? 1 : 0)
+                            .allowsHitTesting(active).accessibilityHidden(!active)
+                    }
                 }
                 if let film = app.details {
                     FilmInfo(film: film, top: geo.safeAreaInsets.top).id(film.id)
                     accountButton
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            switch app.tab {
-                            case 0:
-                                Spotlight(
-                                    login: false, wide: wide || geo.size.height < 440, topInset: geo.safeAreaInsets.top
-                                )
-                                .frame(
-                                    minHeight: max(
-                                        310,
-                                        wide || geo.size.height < 440
-                                            ? geo.size.height * 0.74 : min(458, max(218, screen * 0.405)) + 187
-                                    ))
-                                VStack(alignment: .leading, spacing: 26) { HomeRails() }.padding(.top, 14)
-                            case 5: Search(typing: $typing)
-                            default: Shelf(title: tabs[app.tab]).id(app.tab)
-                            }
-                        }.overlay(alignment: .topTrailing) {
-                            if !wide && app.tab != 5 {
-                                if app.tab == 0 {
-                                    Wordmark().frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 24)
-                                        .padding(.top, 26)
-                                }
-                                accountButton
-                            }
-                        }.padding(.top, wide && app.tab != 0 ? 64 : 0).padding(.bottom, 95)
-                    }.id(app.tab).scrollClipDisabled(app.tab == 0).refreshable { await app.refresh() }
-                        .scrollDismissesKeyboard(.interactively)
-                    if wide || app.tab == 5 { accountButton }
+                } else if wide || app.tab == 5 {
+                    accountButton
                 }
                 if let current = app.playing {
                     Watch(film: current, full: $full).id(current.id).onDisappear { full = false }
@@ -73,10 +50,41 @@ struct Cinema: View {
             }.environment(\.cinemaWidth, geo.size.width)
         }
         .allowsHitTesting(!app.settings).accessibilityHidden(app.settings)
-        .blur(radius: app.settings ? 4 : 0)
+        .onChange(of: app.tab, initial: true) { _, index in
+            visited.insert(index)
+            if index != 5 { typing = false }
+        }
+        .task(id: app.tab) { if app.tab == 1 || app.tab == 2 { await app.discover() } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            visited = [app.tab]
+        }
         .overlay { if app.settings { Settings().transition(.move(edge: .bottom)) } }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: app.settings)
 
+    }
+    private func page(_ index: Int, geo: GeometryProxy, wide: Bool, screen: CGFloat) -> some View {
+        let landscape = wide || geo.size.height < 440
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                switch index {
+                case 0:
+                    Spotlight(login: false, wide: landscape, topInset: geo.safeAreaInsets.top)
+                        .frame(minHeight: max(310, landscape ? geo.size.height * 0.74 : min(660, screen * 0.63)))
+                    LazyVStack(alignment: .leading, spacing: 30) { HomeRails() }.padding(.top, 10)
+                case 5: Search(typing: $typing)
+                default: Shelf(title: tabs[index])
+                }
+            }.overlay(alignment: .topTrailing) {
+                if !wide && index != 5 {
+                    if index == 0 {
+                        Wordmark().frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 22)
+                            .padding(.top, 25)
+                    }
+                    accountButton
+                }
+            }.padding(.top, wide && index != 0 ? 64 : 0).padding(.bottom, 108)
+        }.scrollClipDisabled(index == 0).refreshable { await app.refresh() }
+            .scrollDismissesKeyboard(.interactively)
     }
     var accountButton: some View {
         Button {
@@ -94,18 +102,18 @@ struct Cinema: View {
             typing = false
             app.playing = nil
             app.details = nil
-            app.tab = index
+            if app.tab != index { app.tab = index }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: icons[index]).symbolVariant(selected ? .fill : .none)
                     .font(.system(size: wide ? 16 : 20, weight: selected ? .semibold : .medium))
                 if wide && index != 5 { Text(index == 3 ? "收藏" : tabs[index]).font(.system(size: 15, weight: .medium)) }
-            }.lineLimit(1).foregroundStyle(.white.opacity(selected ? 1 : 0.83))
+            }.lineLimit(1).foregroundStyle(selected ? app.palette.light : Color.white.opacity(0.84))
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background {
                     if selected {
-                        Capsule().fill(.white.opacity(0.20))
-                            .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.7))
+                        Capsule().fill(app.palette.gradient.opacity(0.25))
+                            .overlay(Capsule().strokeBorder(app.palette.gradient.opacity(0.56), lineWidth: 0.85))
                             .matchedGeometryEffect(id: "tab", in: selection)
                     }
                 }.contentShape(Capsule())
@@ -116,10 +124,10 @@ struct Cinema: View {
             HStack(spacing: 12) {
                 HStack(spacing: 0) {
                     ForEach(0..<5, id: \.self) { index in item(index, wide: wide) }
-                }.padding(5).glassPanel(32)
-                item(5, wide: wide).padding(5).frame(width: 56).glassPanel(30)
+                }.padding(5).glassPanel(32, tint: app.palette.accent.opacity(0.12))
+                item(5, wide: wide).padding(5).frame(width: 56).glassPanel(30, tint: app.palette.accent.opacity(0.15))
             }.frame(width: wide ? 560 : min(392, width * 0.91)).buttonStyle(.plain)
-                .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.79), value: app.tab)
+                .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.82), value: app.tab)
         }.shadow(color: .black.opacity(0.20), radius: 14, y: 6)
     }
 }
@@ -132,18 +140,24 @@ struct Spotlight: View {
     let login: Bool
     let wide: Bool
     let topInset: CGFloat
-    var loginCanvas: CGFloat = 0
+
     @State private var index = 0
     @State private var paused = false
     private var film: Film { Film.features[index] }
-    private var running: Bool { !paused && phase == .active && app.playing == nil && !app.settings }
+    private var running: Bool {
+        !paused && phase == .active && app.playing == nil && !app.settings && app.details == nil
+            && (login || app.tab == 0)
+    }
     var body: some View {
         let thumbs = wide
-        let titleSize: CGFloat = wide ? 58 : min(48, width * (login ? 0.09 : 0.118))
+        let titleSize: CGFloat = wide ? 58 : min(46, width * (login ? 0.094 : 0.113))
         VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: wide ? 60 : 70)
-            Text(film.data.text("english")).font(.system(size: 10, weight: .semibold)).tracking(3)
-                .foregroundStyle(.white.opacity(0.82)).frame(height: 16)
+            HStack(spacing: 10) {
+                Capsule().fill(app.palette.gradient).frame(width: 26, height: 2)
+                Text(film.data.text("english")).font(.system(size: 10, weight: .semibold)).tracking(2.7)
+                    .foregroundStyle(.white.opacity(0.92)).lineLimit(1).minimumScaleFactor(0.8)
+            }.frame(height: 16)
             Text(film.name.replacingOccurrences(of: "蝙蝠侠：", with: ""))
                 .font(.system(size: titleSize, weight: .bold, design: .serif)).tracking(1.2).lineLimit(1)
                 .minimumScaleFactor(0.65).frame(height: titleSize * 1.28).padding(.top, 5)
@@ -175,7 +189,7 @@ struct Spotlight: View {
                                 )
                                 .opacity(i == index ? 1 : 0.53)
                         } else {
-                            Capsule().fill(.white.opacity(i == index ? 1 : 0.42))
+                            Capsule().fill(i == index ? app.palette.light : Color.white.opacity(0.36))
                                 .frame(width: i == index ? 21 : 5, height: 5)
                                 .frame(width: i == index ? 30 : 16, height: 44).contentShape(Rectangle())
                         }
@@ -194,20 +208,20 @@ struct Spotlight: View {
             .background {
                 GeometryReader { geo in
                     let h = geo.size.height + topInset
-                    let canvas = login && !wide ? max(h, loginCanvas) : h
+                    let canvas = login && !wide ? h + 116 : h
                     ZStack {
-                        Artwork(film: film, wide: true, large: true).id(index).transition(.opacity)
+                        Artwork(film: film, wide: true, large: true, portrait: !wide).id(index).transition(.opacity)
                         if wide {
                             LinearGradient(
                                 colors: [Color.base.opacity(0.82), .clear], startPoint: .leading, endPoint: .trailing)
                         }
                         LinearGradient(
                             stops: [
-                                .init(color: .black.opacity(0.56), location: 0),
+                                .init(color: .black.opacity(0.38), location: 0),
                                 .init(color: .clear, location: 0.3),
                                 .init(color: .black.opacity(0.08), location: 0.43),
-                                .init(color: .base.opacity(0.47), location: 0.66),
-                                .init(color: .base.opacity(0.62), location: 0.85),
+                                .init(color: .base.opacity(0.48), location: 0.66),
+                                .init(color: .base.opacity(0.74), location: 0.85),
                                 .init(color: .base, location: 1),
                             ], startPoint: .top, endPoint: .bottom)
                     }.frame(height: canvas).offset(y: -topInset)
@@ -225,7 +239,14 @@ struct Spotlight: View {
             .task(id: running ? index : -1) {
                 guard running else { return }
                 do {
-                    try await Task.sleep(for: .seconds(7))
+                    try await Task.sleep(for: .seconds(2))
+                    if let base = try? Endpoint(app.address).base {
+                        let next = Film.features[(index + 1) % Film.features.count]
+                        if let url = URL(string: wide ? next.backdrop : next.portrait, relativeTo: base) {
+                            _ = await ArtworkCache.shared.load(url.absoluteURL, pixels: wide ? 1600 : 2048)
+                        }
+                    }
+                    try await Task.sleep(for: .seconds(5))
                     index = (index + 1) % 5
                 } catch {}
             }
@@ -262,7 +283,7 @@ struct Rail: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 13) {
                 HStack {
-                    Text(title).font(.system(size: 21, weight: .bold)).frame(height: 30)
+                    Text(title).font(.system(size: 20, weight: .semibold)).tracking(-0.45).frame(height: 30)
                     Spacer()
                     if title == "豆瓣 TOP 200" {
                         Button("查看全部 ›") {
@@ -278,7 +299,7 @@ struct Rail: View {
                                 film: film, wide: wide,
                                 rank: title == "电影 TOP 10" ? (items.firstIndex { $0.id == film.id } ?? 0) + 1 : 0
                             )
-                            .frame(width: min(240, width * (wide ? 0.62 : 0.32)))
+                            .frame(width: min(240, width * (wide ? 0.68 : 0.35)))
                         }
                     }.padding(.horizontal, 20)
                 }
@@ -294,7 +315,7 @@ struct Tile: View {
     var rank = 0
     var metadata = false
     var body: some View {
-        let pos = app.profile.position(film)
+        let pos: Object = wide ? app.profile.position(film) : [:]
         Button {
             app.playing = film
         } label: {
@@ -306,6 +327,7 @@ struct Tile: View {
                     if rank > 0 { Text("\(rank)").font(.largeTitle.bold().italic()).shadow(radius: 4).padding(6) }
                     if wide { ProgressBadge(pos: pos, film: film) }
                 }.clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.105), lineWidth: 0.65))
                 Text(film.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).frame(height: 20).padding(
                     .top, 7)
                 if metadata || wide {
@@ -345,7 +367,7 @@ struct FilmInfo: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(film.name).font(.system(size: 32, weight: .bold)).frame(minHeight: 36)
+                    Text(film.name).font(.system(size: 35, weight: .semibold, design: .serif)).frame(minHeight: 36)
                     VStack(alignment: .leading, spacing: 6) {
                         if info.number("rating") > 0 {
                             Text(
@@ -373,13 +395,15 @@ struct FilmInfo: View {
                 Rail(title: "相关推荐", items: app.catalog.related(film))
             }.padding(.bottom, 100)
                 .background(alignment: .top) {
-                    Artwork(film: film, wide: true, large: true, focalY: 0.35).frame(height: height)
-                        .overlay(
-                            LinearGradient(
-                                colors: [.black.opacity(0.22), .clear, .base.opacity(0.77), .base], startPoint: .top,
-                                endPoint: .bottom)
-                        )
-                        .offset(y: -top)
+                    Artwork(film: film, wide: true, large: true, portrait: width < 600, focalY: 0.35).frame(
+                        height: height
+                    )
+                    .overlay(
+                        LinearGradient(
+                            colors: [.black.opacity(0.22), .clear, .base.opacity(0.77), .base], startPoint: .top,
+                            endPoint: .bottom)
+                    )
+                    .offset(y: -top)
                 }
         }.scrollClipDisabled().overlay(alignment: .topLeading) {
             Button {

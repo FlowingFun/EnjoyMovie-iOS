@@ -264,7 +264,8 @@ struct Watch: View {
         return HStack(spacing: 12) {
             Artwork(film: film).frame(width: 54, height: 81).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 6) {
-                Text(film.name).font(.system(size: 23, weight: .bold)).frame(minHeight: 28).lineLimit(2)
+                Text(film.name).font(.system(size: 24, weight: .semibold, design: .serif)).frame(minHeight: 28)
+                    .lineLimit(2)
                 Text(
                     [film.year, film.kind, model.info.text("duration")].filter { !$0.isEmpty }.joined(
                         separator: "  ·  ")
@@ -366,7 +367,7 @@ struct Watch: View {
                 if !full { info }
             }.frame(width: geo.size.width, height: geo.size.height)
         }
-        .background(Color.base.ignoresSafeArea())
+        .background { CinemaLight() }
         .statusBarHidden(full)
         .offset(x: offset)
         .overlay(alignment: .leading) {

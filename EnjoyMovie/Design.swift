@@ -36,19 +36,43 @@ struct Palette: Identifiable {
     ]
 }
 extension Session {
-    var palette: Palette { Palette.all.first { $0.id == theme } ?? Palette.all[0] }
+    var palette: Palette { Palette.all.first { $0.id == (previewTheme ?? theme) } ?? Palette.all[0] }
 }
-extension View {
-    func glassPanel(_ radius: CGFloat = 28, interactive: Bool = true) -> some View {
-        modifier(CinemaGlass(radius: radius, interactive: interactive))
+struct CinemaLight: View {
+    @Environment(Session.self) private var app
+    var body: some View {
+        ZStack {
+            Color.base
+            RadialGradient(
+                colors: [app.palette.accent.opacity(0.22), .clear],
+                center: .topLeading, startRadius: 0, endRadius: 455)
+            RadialGradient(
+                colors: [app.palette.light.opacity(0.115), .clear],
+                center: .bottomTrailing, startRadius: 0, endRadius: 350)
+        }.ignoresSafeArea().allowsHitTesting(false)
     }
-    func pearl() -> some View {
-        self.foregroundStyle(Color.ink)
-            .background(
-                LinearGradient(colors: [.white, Color(rgb: 0xe9e9ec)], startPoint: .top, endPoint: .bottom),
-                in: Capsule()
+}
+
+extension View {
+    func glassPanel(_ radius: CGFloat = 28, interactive: Bool = true, tint: Color? = nil) -> some View {
+        modifier(CinemaGlass(radius: radius, interactive: interactive, tint: tint))
+    }
+    func pearl() -> some View { modifier(PrimaryLens()) }
+}
+
+private struct PrimaryLens: ViewModifier {
+    @Environment(Session.self) var app
+    func body(content: Content) -> some View {
+        content.foregroundStyle(Color.ink)
+            .background(app.palette.gradient, in: Capsule())
+            .overlay(
+                Capsule().strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.65), .clear, .white.opacity(0.3)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
             )
-            .overlay(Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 0.8))
+            .glassPanel(28, tint: app.palette.accent.opacity(0.32))
+            .shadow(color: app.palette.accent.opacity(0.2), radius: 14, y: 6)
             .contentShape(Capsule())
     }
 }
@@ -56,27 +80,35 @@ extension View {
 private struct CinemaGlass: ViewModifier {
     let radius: CGFloat
     let interactive: Bool
+    let tint: Color?
     @Environment(\.accessibilityReduceTransparency) var opaque
     @ViewBuilder func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if opaque {
             content.background(Color(rgb: 0x26262c), in: shape)
-        } else if #available(iOS 26.0, *) {
-            if interactive {
-                content.glassEffect(.regular.interactive(), in: shape)
-            } else {
-                content.glassEffect(.regular, in: shape)
-            }
         } else {
-            content.background(.ultraThinMaterial, in: shape)
-                .overlay(
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.54), .white.opacity(0.08), .white.opacity(0.23)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.85
-                    ).allowsHitTesting(false)
+            Group {
+                if #available(iOS 26.0, *) {
+                    let glass = Glass.regular.tint(tint)
+                    content.glassEffect(interactive ? glass.interactive() : glass, in: shape)
+                } else {
+                    content.background(tint ?? .clear, in: shape)
+                        .background(.ultraThinMaterial, in: shape)
+                }
+            }
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(0.64), location: 0),
+                            .init(color: .white.opacity(0.12), location: 0.25),
+                            .init(color: .white.opacity(0.04), location: 0.55),
+                            .init(color: .white.opacity(0.32), location: 1),
+                        ],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.85
                 )
-                .shadow(color: .black.opacity(0.20), radius: 12, y: 6)
+                .allowsHitTesting(false)
+            }
         }
     }
 }
@@ -91,8 +123,8 @@ struct GlassGroup<Content: View>: View {
 struct Wordmark: View {
     var body: some View {
         HStack(spacing: 8) {
-            CinemaMark().fill(.white, style: FillStyle(eoFill: true)).frame(width: 24, height: 23)
-            Text("Enjoy Movie").font(.system(size: 19, weight: .semibold)).tracking(-0.55)
+            CinemaMark().fill(.white, style: FillStyle(eoFill: true)).frame(width: 22, height: 21)
+            Text("ENJOY MOVIE").font(.system(size: 13, weight: .bold)).tracking(1.6)
         }.foregroundStyle(.white).shadow(color: .black.opacity(0.22), radius: 8, y: 2)
     }
 }
@@ -106,6 +138,7 @@ actor ArtworkCache {
         memory.totalCostLimit = 64 * 1024 * 1024
         let config = URLSessionConfiguration.default
         config.httpCookieStorage = nil
+        config.httpMaximumConnectionsPerHost = 5
         config.urlCache = URLCache(memoryCapacity: 4 << 20, diskCapacity: 128 << 20, diskPath: "Artwork")
         config.timeoutIntervalForRequest = 8
         client = URLSession(configuration: config)
@@ -114,7 +147,8 @@ actor ArtworkCache {
         let key = url.absoluteString + "#\(pixels)"
         if let image = memory.object(forKey: key as NSString) { return image }
         if let job = active[key] { return await job.value }
-        let job = Task<UIImage?, Never> { [client] in
+        guard !Task.isCancelled else { return nil }
+        let job = Task.detached(priority: pixels > 480 ? .userInitiated : .utility) { [client] () -> UIImage? in
             guard let (data, response) = try? await client.data(from: url),
                 (response as? HTTPURLResponse)?.statusCode == 200,
                 let source = CGImageSourceCreateWithData(data as CFData, nil)
@@ -143,11 +177,14 @@ struct Artwork: View {
     var wide = false
     var large = false
     var fit = false
+    var portrait = false
     var focalY: CGFloat = 0.5
     @State private var image: UIImage?
     var body: some View {
         let item = app.catalog.lookup(film)
-        let paths = (wide ? [item.backdrop] : []) + item.pictures + film.pictures
+        let hero = portrait ? [item.portrait, item.backdrop] : [item.backdrop]
+        let paths = (wide ? hero : []) + item.pictures + film.pictures
+        let pixels = large ? (portrait ? 2048 : 1600) : 480
         let base = try? Endpoint(app.address).base
         let hue = Double((film.name.unicodeScalars.first?.value ?? 1) * 37 % 360) / 360
         Rectangle().fill(
@@ -164,21 +201,21 @@ struct Artwork: View {
                     let scale = fit ? min(sx, sy) : max(sx, sy)
                     let w = image.size.width * scale
                     let h = image.size.height * scale
-                    Image(uiImage: image).resizable().frame(width: w, height: h)
+                    Image(uiImage: image).resizable().interpolation(.high).frame(width: w, height: h)
                         .offset(x: (rect.width - w) * 0.5, y: (rect.height - h) * focalY)
                 }
             } else if !large {
                 Text(film.name).font(.system(.headline, design: .serif)).multilineTextAlignment(.center).padding(6)
             }
         }.clipped().accessibilityHidden(true)
-            .task(id: paths + [base?.absoluteString ?? ""]) {
+            .task(id: paths + [base?.absoluteString ?? "", String(pixels)]) {
                 image = nil
                 var seen = Set<String>()
                 for path in paths where seen.insert(path).inserted {
                     guard !Task.isCancelled, path.hasPrefix("art/") || path.hasPrefix("https://"),
                         let url = URL(string: path, relativeTo: base)?.absoluteURL, url.scheme == "https"
                     else { continue }
-                    if let result = await ArtworkCache.shared.load(url, pixels: large ? 1600 : 480) {
+                    if let result = await ArtworkCache.shared.load(url, pixels: pixels) {
                         if !Task.isCancelled { image = result }
                         return
                     }
@@ -196,9 +233,7 @@ struct Avatar: View {
             LinearGradient(
                 colors: [app.palette.light.opacity(0.36), app.palette.accent.opacity(0.06)], startPoint: .topLeading,
                 endPoint: .bottom)
-            if !defaultOnly, let encoded = app.user.text("avatar").split(separator: ",").last,
-                let bytes = Data(base64Encoded: String(encoded)), let photo = UIImage(data: bytes)
-            {
+            if !defaultOnly, let photo = app.avatar {
                 Image(uiImage: photo).resizable()
             } else {
                 Text(String(app.user.text("username").prefix(1)).uppercased()).font(

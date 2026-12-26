@@ -64,8 +64,7 @@ struct Login: View {
                     } else {
                         VStack(spacing: 10) {
                             Spotlight(
-                                login: true, wide: false, topInset: geo.safeAreaInsets.top,
-                                loginCanvas: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+                                login: true, wide: false, topInset: geo.safeAreaInsets.top
                             ).frame(
                                 minHeight: max(
                                     210, geo.size.height - (configure ? 411 : 352) - (mode == "login" ? 0 : 59)))
@@ -77,7 +76,7 @@ struct Login: View {
                 if !wide { Wordmark().padding(.leading, 24).padding(.top, 24).allowsHitTesting(false) }
             }.scrollClipDisabled().scrollDismissesKeyboard(.interactively)
                 .environment(\.cinemaWidth, geo.size.width)
-        }.onAppear {
+        }.background { CinemaLight() }.onAppear {
             address = app.address
             configure = app.address.isEmpty
         }
@@ -147,14 +146,16 @@ struct Login: View {
                 issue = ""
                 mode = mode == "login" ? "register" : "login"
             }.font(.system(size: 14)).foregroundStyle(.white.opacity(0.86)).frame(height: 45).offset(y: 3)
-        }.padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 9).glassPanel(34, interactive: false).disabled(
+        }.padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 9).glassPanel(
+            34, interactive: false, tint: app.palette.accent.opacity(0.13)
+        ).disabled(
             busy
         ).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
     }
     func field<V: View>(_ icon: String, @ViewBuilder content: () -> V) -> some View {
         HStack(spacing: 12) {
             Group { if icon.isEmpty { Color.clear } else { Image(systemName: icon) } }.frame(width: 22, height: 22)
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(app.palette.light)
             content()
         }
         .font(.system(size: 16)).padding(.horizontal, 14).frame(height: 52)

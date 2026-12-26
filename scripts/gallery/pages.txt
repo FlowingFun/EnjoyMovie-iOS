@@ -27,3 +27,4 @@ password
 invites
 reset
 logout
+home-tide

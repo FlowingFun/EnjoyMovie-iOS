@@ -59,6 +59,12 @@ struct Film: Identifiable {
     var pictures: [String] {
         ((data["covers"] as? [String] ?? []) + [data.text("pic"), data.text("alternate")]).filter { !$0.isEmpty }
     }
+    var portrait: String {
+        guard backdrop.hasPrefix("art/"), let id = Int(backdrop.dropFirst(4).prefix(while: { $0.isNumber })),
+            [1, 2, 3, 21, 22].contains(id)
+        else { return backdrop }
+        return "art/\(100+id).webp?v=1"
+    }
     var backdrop: String {
         let path = data.text("backdrop")
         if path.isEmpty || path.hasPrefix("art/") || path.hasPrefix("https://") { return path }
@@ -129,6 +135,8 @@ struct Catalog {
     var top: [Film]
     private(set) var all = [Film]()
     private var index = [TitleKey: Int]()
+    private(set) var shelves = ShelfIndex()
+    private(set) var revision = UUID()
     init(_ data: Object = [:]) {
         for row in data["ids"] as? [[Any]] ?? [] where row.count == 3 {
             let key = Film(["name": row[0], "year": row[1]]).routeKey
@@ -151,6 +159,8 @@ struct Catalog {
                 all.append(film)
             }
         }
+        shelves = ShelfIndex(all)
+        revision = UUID()
     }
     func lookup(_ film: Film) -> Film { index[film.id].map { all[$0] } ?? film }
     func related(_ film: Film) -> [Film] {
@@ -179,6 +189,41 @@ struct Catalog {
             return first == second ? a.0.data.number("votes") > b.0.data.number("votes") : first > second
         }
         return ranked.prefix(12).map { $0.0 }
+    }
+}
+
+// Built once with the catalog, outside the SwiftUI update cycle. Arrays share
+// their storage until a user explicitly requests a different sort order.
+struct ShelfIndex {
+    private static let regions = [
+        ("国产", ["国产", "内地", "大陆"]), ("欧美", ["欧美", "美国", "英国", "美剧", "英剧"]),
+        ("日韩", ["日韩", "韩国", "日本", "韩剧", "日剧"]), ("港台", ["港澳", "香港", "台湾"]), ("动漫", ["动漫"]),
+    ]
+    private var movies = [Film]()
+    private var series = [Film]()
+    private var tags = [String: [Film]]()
+    var regions: [String] { Self.regions.map { $0.0 }.filter { tags[$0] != nil } }
+    init(_ all: [Film] = []) {
+        for film in all {
+            if film.kind == "电影" {
+                movies.append(film)
+            } else if film.kind == "剧集" {
+                series.append(film)
+                let labels = film.genre + film.data.text("country")
+                for (tag, words) in Self.regions where words.contains(where: labels.contains) {
+                    tags[tag, default: []].append(film)
+                }
+            }
+        }
+    }
+    func list(_ kind: String, filter: String = "全部") -> [Film] {
+        if kind == "剧集" { return filter == "全部" ? series : tags[filter] ?? [] }
+        if filter == "全部" { return movies }
+        let words = filter == "纪录" ? ["纪录", "记录"] : [filter]
+        return movies.filter { film in
+            let labels = film.genre + film.data.text("country")
+            return words.contains(where: labels.contains)
+        }
     }
 }
 

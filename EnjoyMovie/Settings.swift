@@ -54,7 +54,7 @@ struct Settings: View {
                 .id(page).scrollDismissesKeyboard(.interactively)
                 .frame(maxWidth: 620).frame(height: max(1, height))
                 .overlay(alignment: .top) { grip }
-                .glassPanel(36, interactive: false)
+                .glassPanel(36, interactive: false, tint: app.palette.accent.opacity(0.12))
                 .background { backdrop.clipShape(RoundedRectangle(cornerRadius: 36)) }
                 .padding(.horizontal, 9)
                 .offset(y: max(0, geo.safeAreaInsets.bottom - 12) + pull)
@@ -63,7 +63,7 @@ struct Settings: View {
         }
         .font(.system(size: 14)).foregroundStyle(.white).buttonStyle(.plain)
         .onAppear { draft = app.prefs }
-        .onDisappear { if app.api != nil { app.theme = app.prefs.text("theme") } }
+        .onDisappear { app.previewTheme = nil }
         .accessibilityAction(.escape) { close() }
     }
     private func close() { if !busy { app.settings = false } }
@@ -78,12 +78,10 @@ struct Settings: View {
     }
     private var backdrop: some View {
         ZStack(alignment: .top) {
-            Color(rgb: 0x0b0d11).opacity(0.88)
-            Artwork(film: app.palette.art).frame(height: 370).blur(radius: 22)
-                .saturation(0.82).opacity(0.56)
-                .mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom))
-            LinearGradient(
-                colors: [app.palette.accent.opacity(0.16), .clear], startPoint: .topLeading, endPoint: .center)
+            Color.base.opacity(0.62)
+            RadialGradient(
+                colors: [app.palette.accent.opacity(0.37), .clear],
+                center: .topTrailing, startRadius: 0, endRadius: 400)
         }.allowsHitTesting(false)
     }
     private var subheading: some View {
@@ -155,16 +153,16 @@ struct Settings: View {
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .foregroundStyle(tab == i ? Color.white : Color.white.opacity(0.70))
                         .background(
-                            tab == i ? Color.white.opacity(0.17) : .clear, in: Capsule()
+                            tab == i ? app.palette.accent.opacity(0.33) : .clear, in: Capsule()
                         )
                 }
             }
-        }.padding(4).background(.black.opacity(0.20), in: Capsule()).padding(.bottom, 22)
+        }.padding(4).glassPanel(24, interactive: false).padding(.bottom, 22)
         if tab == 0 {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
                 ForEach(Palette.all) { palette in
                     Button {
-                        app.theme = palette.id
+                        app.previewTheme = palette.id
                         draft["theme"] = palette.id
                     } label: {
                         swatch(palette, height: min(84, max(56, screen * 0.09)))
@@ -189,20 +187,22 @@ struct Settings: View {
                 "恢复默认", "保存设置",
                 cancel: {
                     draft["theme"] = "ember"
-                    app.theme = "ember"
+                    app.previewTheme = "ember"
                     for key in ["autoplay", "personalized", "show_resume"] { draft[key] = true }
                 }
             ) {
                 perform { api in
                     let saved = try await api.object("preferences", body: draft)
+                    guard app.api?.token == api.token else { return }
                     app.apply(saved)
+                    app.previewTheme = nil
                     app.settings = false
                 }
             }
         }
     }
     private func swatch(_ palette: Palette, height: CGFloat) -> some View {
-        let selected = app.theme == palette.id
+        let selected = app.palette.id == palette.id
         return palette.gradient.frame(height: height)
             .overlay { Artwork(film: palette.art, focalY: 0.36).blendMode(.luminosity).opacity(0.82) }
             .compositingGroup()
@@ -217,7 +217,7 @@ struct Settings: View {
             }
             .overlay(alignment: .topTrailing) { if selected { Image(systemName: "checkmark").bold().padding(11) } }
             .overlay(
-                RoundedRectangle(cornerRadius: 17).inset(by: -3).stroke(selected ? Color.white : .clear, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 17).inset(by: -3).stroke(selected ? palette.light : .clear, lineWidth: 2)
             )
     }
     private func preference(_ title: String, _ hint: String, _ key: String) -> some View {
@@ -509,7 +509,9 @@ extension View {
             .padding(.horizontal, 16).frame(height: 37)
             .foregroundStyle(palette == nil ? Color.white : Color.ink)
             .background(
-                palette == nil ? Color.white.opacity(0.105) : danger ? Color(rgb: 0xffaaa4) : .white, in: Capsule()
+                palette == nil
+                    ? Color.white.opacity(0.105) : danger ? Color(rgb: 0xffaaa4) : (palette?.light ?? .white),
+                in: Capsule()
             ).frame(minHeight: 44).contentShape(Capsule())
     }
 }

@@ -138,6 +138,13 @@ struct Service {
         let data = try await fetch(path)
         return try JSONSerialization.jsonObject(with: data) as? [Object] ?? []
     }
+    func expandedCatalog(_ original: Catalog) async throws -> Catalog {
+        let rows = try await list("discover")
+        try Task.checkCancellation()
+        var next = original
+        next.add(rows.map(Film.init))
+        return next
+    }
     func snapshot() async throws -> Snapshot { try await Snapshot(fetch("app.js", query: ["state": "1"])) }
     func search(_ query: [String: String], receive: @MainActor (Object) -> Void) async throws {
         let (bytes, response) = try await Self.session.bytes(for: request("search", query))

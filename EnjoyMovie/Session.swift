@@ -8,8 +8,16 @@ import SwiftUI
     var api: Service?
     var catalog = Catalog()
     var profile = Profile()
-    var user: Object = [:]
+    private(set) var avatar: UIImage?
+    var user: Object = [:] {
+        didSet {
+            guard user.text("avatar") != oldValue.text("avatar") else { return }
+            avatar = user.text("avatar").split(separator: ",").last
+                .flatMap { Data(base64Encoded: String($0)) }.flatMap { UIImage(data: $0) }
+        }
+    }
     var prefs: Object = [:]
+    var previewTheme: String?
     var theme = UserDefaults.standard.string(forKey: "theme") ?? "ember"
     var playing: Film?
     var details: Film?
@@ -77,7 +85,7 @@ import SwiftUI
     }
     func apply(_ options: Object) {
         prefs = options
-        theme = options.text("theme")
+        theme = Palette.all.first { $0.id == options.text("theme") }?.id ?? "ember"
         UserDefaults.standard.set(theme, forKey: "theme")
     }
     func refresh() async {
@@ -89,20 +97,35 @@ import SwiftUI
             profile.merge(data.rows)
             user = data.viewer
             apply(data.prefs)
+            discovery?.cancel()
+            discovery = nil
             catalog = data.catalog
             lastCatalog = .distantPast
             persist()
             if tab == 1 || tab == 2 { await discover() }
         } catch { handle(error, api) }
     }
+    @ObservationIgnored private var discovery: Task<Void, Never>?
     func discover() async {
         guard let api, Date().timeIntervalSince(lastCatalog) > 300 else { return }
-        do {
-            let films = try await api.list("discover").map(Film.init)
-            guard self.api?.token == api.token else { return }
-            catalog.add(films)
-            lastCatalog = Date()
-        } catch { handle(error, api) }
+        if let discovery {
+            await discovery.value
+            return
+        }
+        let original = catalog
+        let task = Task {
+            defer { if !Task.isCancelled { self.discovery = nil } }
+            do {
+                let next = try await api.expandedCatalog(original)
+                guard !Task.isCancelled, self.api?.token == api.token,
+                    catalog.revision == original.revision
+                else { return }
+                catalog = next
+                lastCatalog = Date()
+            } catch { handle(error, api) }
+        }
+        discovery = task
+        await task.value
     }
     func handle(_ error: Error, _ client: Service) {
         guard client.token == api?.token, !Task.isCancelled else { return }
@@ -118,6 +141,9 @@ import SwiftUI
         settings = false
         tab = 0
         topOnly = false
+        discovery?.cancel()
+        discovery = nil
+        previewTheme = nil
         self.api = nil
         found.removeAll()
         queueURL = nil

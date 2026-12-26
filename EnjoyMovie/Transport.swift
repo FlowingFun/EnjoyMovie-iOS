@@ -166,7 +166,7 @@ struct Transport: View {
         VStack(spacing: 0) {
             if duration <= 0 {
                 Capsule().fill(.white.opacity(0.17)).frame(height: 4).overlay(alignment: .leading) {
-                    Circle().fill(.white.opacity(0.7)).frame(width: 13, height: 13)
+                    Circle().fill(app.palette.light).frame(width: 13, height: 13)
                 }.frame(height: 24)
             } else {
                 Slider(
@@ -175,7 +175,7 @@ struct Transport: View {
                         scrubbing = editing
                         if !editing { seek(time) }
                     }
-                ).disabled(duration <= 0).tint(.white).frame(height: 24)
+                ).disabled(duration <= 0).tint(app.palette.light).frame(height: 24)
             }
             HStack(spacing: 0) {
                 Text(clock(time) + " / " + clock(duration)).font(.caption.monospacedDigit()).lineLimit(1)

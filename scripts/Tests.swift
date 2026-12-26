@@ -63,6 +63,19 @@ import Foundation
         precondition(!older.saved(film) && older.unsent.isEmpty)
         let catalog = Catalog(["picks": [film.data]])
         precondition(catalog.lookup(film).year == "2024")
+        var library = Catalog()
+        let previous = library.revision
+        let domestic = Film(["name": "国产片单", "kind": "剧集", "country": "中国大陆"])
+        let doc = Film(["name": "纪实", "kind": "电影", "genre": "记录片"])
+        library.add([domestic, doc, domestic])
+        precondition(previous != library.revision)
+        precondition(library.shelves.list("剧集", filter: "国产").map(\.id) == [domestic.id])
+        precondition(library.shelves.list("电影", filter: "纪录").map(\.id) == [doc.id])
+        for kind in ["剧集", "电影"] {
+            precondition(library.shelves.list(kind).map(\.id) == library.all.filter { $0.kind == kind }.map(\.id))
+        }
+        precondition(Film.features[0].portrait == "art/103.webp?v=1")
+        precondition(doc.portrait.isEmpty)
         print("Profile, bootstrap, episode, edition and route checks passed")
     }
 }

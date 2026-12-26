@@ -12,10 +12,6 @@ struct Shelf: View {
     @State private var period = "全部时间"
     private var history: Bool { title == "历史" }
     private var library: Bool { title == "电影" || title == "剧集" }
-    private let regions = [
-        "国产": ["国产", "内地", "大陆"], "欧美": ["欧美", "美国", "英国", "美剧", "英剧"],
-        "日韩": ["日韩", "韩国", "日本", "韩剧", "日剧"], "港台": ["港澳", "香港", "台湾"], "纪录": ["纪录", "记录"],
-    ]
     private var filters: [String] {
         if history { return ["全部", "电影", "剧集", "综艺", "动漫", "其他"] }
         if title == "电影" {
@@ -23,43 +19,55 @@ struct Shelf: View {
                 "剧情", "动作", "科幻", "悬疑", "爱情", "喜剧", "动画", "犯罪", "纪录",
             ]
         }
-        let tags = app.catalog.all.filter(\.series).map { $0.genre + $0.data.text("country") }.joined(separator: " ")
-        return ["全部"]
-            + ["国产", "欧美", "日韩", "港台", "动漫"].filter { label in
-                (regions[label] ?? [label]).contains { tags.contains($0) }
-            }
+        return ["全部"] + app.catalog.shelves.regions
+    }
+    @State private var selection: Selection?
+    private struct Selection {
+        var revision: UUID
+        var filter: String
+        var order: String
+        var items: [Film]
     }
     private var films: [Film] {
         if !library && !history { return app.profile.favorites }
         if history {
             let days = ["今天": 1, "近 7 天": 7, "近 30 天": 30][period]
+            let calendar = Calendar.current
+            let start = days.flatMap {
+                calendar.date(byAdding: .day, value: 1 - $0, to: calendar.startOfDay(for: Date()))
+            }
+            let cutoff = start.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0
+            if cutoff == 0 && !unfinished && filter == "全部" { return app.profile.recent }
             return app.profile.recent.filter { x in
-                if let days,
-                    let date = Calendar.current.date(
-                        byAdding: .day, value: 1 - days, to: Calendar.current.startOfDay(for: Date())),
-                    app.profile.stamp(x, "recent") < Int(date.timeIntervalSince1970 * 1000)
-                {
-                    return false
-                }
+                if cutoff > 0 && app.profile.stamp(x, "recent") < cutoff { return false }
                 if unfinished && app.profile.position(x).number("time") <= 0 { return false }
                 return filter == "全部" || x.category == filter
             }
         }
-        var list =
-            filter == "豆瓣 TOP 200"
-            ? app.catalog.top
-            : app.catalog.all.filter { x in
-                guard x.kind == title else { return false }
-                let tags = x.genre + x.data.text("country")
-                return filter == "全部" || (regions[filter] ?? [filter]).contains { tags.contains($0) }
-            }
-        switch order {
-        case "年份从新到旧": list.sort { $0.year > $1.year }
-        case "年份从旧到新": list.sort { $0.year < $1.year }
-        case "按影片名称": list.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        default: break
+        if let selection, selection.revision == app.catalog.revision,
+            selection.filter == filter, selection.order == order
+        {
+            return selection.items
         }
-        return list
+        return filter == "豆瓣 TOP 200" ? app.catalog.top : app.catalog.shelves.list(title, filter: filter)
+    }
+    private func updateOrder() async {
+        guard library else { return }
+        selection = nil
+        guard order != "精选" else { return }
+        let source = films
+        let sort = order
+        let revision = app.catalog.revision
+        let criteria = filter
+        let sorted = await Task.detached(priority: .userInitiated) {
+            switch sort {
+            case "年份从新到旧": return source.sorted { $0.year > $1.year }
+            case "年份从旧到新": return source.sorted { $0.year < $1.year }
+            default: return source.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            }
+        }.value
+        guard !Task.isCancelled else { return }
+        selection = Selection(revision: revision, filter: criteria, order: sort, items: sorted)
     }
     @Environment(\.cinemaWidth) var width
     private var emptyShelf: Bool { history ? app.profile.recent.isEmpty : !library && app.profile.favorites.isEmpty }
@@ -79,7 +87,8 @@ struct Shelf: View {
     }
     private func heading(_ count: Int) -> some View {
         HStack(spacing: 9) {
-            Text(title).font(.system(size: library || (history && !emptyShelf) ? 26 : 24, weight: .bold))
+            Text(title).font(
+                .system(size: library || (history && !emptyShelf) ? 29 : 27, weight: .semibold, design: .serif))
             if library || (history && !emptyShelf) {
                 Text("\(count) 部").foregroundStyle(.white.opacity(0.65))
             }
@@ -171,12 +180,13 @@ struct Shelf: View {
                 Button("确认移除", role: .destructive) { app.remove(remove) }
                 Button("取消", role: .cancel) {}
             }
-            .task {
-                if app.topOnly && title == "电影" {
+            .task(id: "\(app.catalog.revision)-\(order)-\(filter)") { await updateOrder() }
+            .onChange(of: app.topOnly, initial: true) { _, showTop in
+                if showTop && title == "电影" {
                     filter = "豆瓣 TOP 200"
                     app.topOnly = false
                 }
-                if library { await app.discover() }
+
             }
     }
 }
@@ -185,7 +195,8 @@ extension View {
     func chip(_ selected: Color? = nil) -> some View {
         self.font(.system(size: 13, weight: .medium))
             .foregroundStyle(selected == nil ? Color.white.opacity(0.87) : Color.ink)
-            .background(Color.white.opacity(selected == nil ? 0.075 : 0.97), in: Capsule())
+            .background(selected ?? Color.white.opacity(0.07), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(selected == nil ? 0.09 : 0.44), lineWidth: 0.65))
             .contentShape(Capsule())
     }
 }
@@ -328,7 +339,7 @@ struct Search: View {
                 app.tab = app.previousTab
             }.font(.system(size: 14)).foregroundStyle(app.palette.light).frame(width: 45, height: 45)
         }.padding(.leading, 17).padding(.trailing, 12).frame(height: 48)
-            .glassPanel(26, interactive: false)
+            .glassPanel(26, interactive: false, tint: app.palette.accent.opacity(0.12))
             .padding(.trailing, 53).padding(.top, 18).padding(.bottom, 26)
     }
     var body: some View {
@@ -364,6 +375,7 @@ struct Search: View {
                 field
             }
         }.padding(.horizontal, width * 0.05).onChange(of: focus) { _, v in typing = v }
+            .onChange(of: app.tab) { _, value in if value != 5 { focus = false } }
             .onDisappear { typing = false }
             .task(id: "\(retry):\(term)") {
                 results = []

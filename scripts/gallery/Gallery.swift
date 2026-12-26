@@ -11,12 +11,12 @@ import SwiftUI
         screen = page
         let app = Session()
         app.address = "https://example.invalid"
-        app.theme = "ember"
+        app.theme = page == "home-tide" ? "tide" : "ember"
         app.starting = page == "startup"
         if app.starting || ["login","register","recover"].contains(page) { return app }
         app.api = Service(endpoint:try! Endpoint(app.address))
         app.user = ["username":"enjoy","admin":true]
-        app.prefs = ["theme":"ember","autoplay":true,"personalized":true,"show_resume":true]
+        app.prefs = ["theme":app.theme,"autoplay":true,"personalized":true,"show_resume":true]
         app.catalog = Catalog(["picks": Film.features.map { $0.data }])
         app.tab = selectedTab[page] ?? 0
         let titles = Film.classics
