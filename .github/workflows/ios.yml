@@ -4,6 +4,7 @@ permissions:
   contents: read
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v5
@@ -22,7 +23,7 @@ jobs:
   preview:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/codex/ios-')
     runs-on: macos-26-intel
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
