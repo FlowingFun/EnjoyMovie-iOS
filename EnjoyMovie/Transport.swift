@@ -16,6 +16,7 @@ struct Transport: View {
     let model: Playback
     let film: Film
     @Binding var cinema: Bool
+    @Binding var full: Bool
     @State private var visible = true
     @State private var hideAt = Date.distantFuture
     @State private var paused = false
@@ -140,29 +141,39 @@ struct Transport: View {
             .onTapGesture(count: 2) { jump(seconds) }
             .onTapGesture { if visible { visible = false } else { show() } }
     }
+    @Environment(\.cinemaWidth) var appWidth
     var top: some View {
         HStack(spacing: 8) {
             Button {
-                if cinema { cinema = false } else { app.playing = nil }
+                if full { full = false } else if cinema { cinema = false } else { app.playing = nil }
             } label: {
-                Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                Image(systemName: "chevron.left").frame(width: 45, height: 45).background(
+                    Color.base.opacity(0.75), in: Circle())
             }.accessibilityLabel("返回")
-            if cinema { Text(film.name).font(.subheadline.bold()).lineLimit(1) }
+            if full { Text(film.name).font(.subheadline.bold()).lineLimit(1) }
             Spacer()
-            if !cinema { Button("影院模式") { cinema = true }.font(.caption) }
-            AirPlayButton().frame(width: 44, height: 44)
-        }.padding(.horizontal, 6).background(
+            if !full && (cinema || appWidth > 600) {
+                Button(cinema ? "退出影院模式" : "影院模式") { cinema.toggle() }.font(.caption)
+            }
+            AirPlayButton().frame(width: 45, height: 45).background(Color.base.opacity(0.75), in: Circle())
+        }.padding(.horizontal, 12).padding(.top, 10).background(
             LinearGradient(colors: [.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom))
     }
     var bottom: some View {
         VStack(spacing: 0) {
-            Slider(
-                value: $time, in: 0...max(1, duration, time),
-                onEditingChanged: { editing in
-                    scrubbing = editing
-                    if !editing { seek(time) }
-                }
-            ).disabled(duration <= 0).tint(app.palette.accent).frame(height: 20)
+            if duration <= 0 {
+                Capsule().fill(.white.opacity(0.17)).frame(height: 4).overlay(alignment: .leading) {
+                    Circle().fill(app.palette.accent.opacity(0.5)).frame(width: 13, height: 13)
+                }.frame(height: 24)
+            } else {
+                Slider(
+                    value: $time, in: 0...max(1, duration, time),
+                    onEditingChanged: { editing in
+                        scrubbing = editing
+                        if !editing { seek(time) }
+                    }
+                ).disabled(duration <= 0).tint(app.palette.accent).frame(height: 24)
+            }
             HStack(spacing: 0) {
                 Text(clock(time) + " / " + clock(duration)).font(.caption.monospacedDigit()).lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -196,14 +207,15 @@ struct Transport: View {
                     Text(String(format: "%g×", speed)).font(.footnote.bold()).frame(width: 44, height: 44)
                 }
                 Button {
-                    cinema.toggle()
+                    full.toggle()
                     show()
                 } label: {
                     Image(
-                        systemName: cinema ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                        systemName: full ? "arrow.down.right.and.arrow.up.left" : "viewfinder"
                     ).frame(width: 44, height: 44)
                 }
-                .keyboardShortcut("f", modifiers: []).accessibilityLabel(cinema ? "退出全屏" : "全屏")
+                .contextMenu { if !full { Button(cinema ? "退出影院模式" : "影院模式") { cinema.toggle() } } }
+                .keyboardShortcut("f", modifiers: []).accessibilityLabel(full ? "退出全屏" : "全屏")
             }
         }.padding(.horizontal, 12).background(
             LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))

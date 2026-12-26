@@ -40,6 +40,7 @@ edit("Browse",'guard let api = app.api, !term.isEmpty else { return }','''if Gal
                 if Gallery.screen == "no-results" { return }
                 guard let api = app.api, !term.isEmpty else { return }''')
 edit("Session",'func discover() async {','func discover() async { if !Gallery.screen.isEmpty { return }')
+edit("Watch","private var film: Film?","var film: Film?")
 edit("Watch",'var cinema = false','var cinema = Gallery.screen == "cinema"')
 edit("Watch",'await model.load(film, app: app, retry: retry > 0)','Gallery.simulate(model,film)')
 edit("Service",'let data = try await fetch(path, query: query, body: body)','if path == "details" { return [:] }\n        let data = try await fetch(path, query: query, body: body)')

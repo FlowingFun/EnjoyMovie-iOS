@@ -19,6 +19,7 @@ xcrun simctl boot "$device" || true
 xcodebuild -quiet -project EnjoyMovie.xcodeproj -scheme EnjoyMovie -configuration Debug \
   -destination "platform=iOS Simulator,id=$device" -derivedDataPath DerivedData build
 xcrun simctl bootstatus "$device" -b
+xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
 xcrun simctl install "$device" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMovie.app
 container=$(xcrun simctl get_app_container "$device" app.enjoymovie.ios data)
 xcrun simctl launch --terminate-running-process "$device" app.enjoymovie.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN

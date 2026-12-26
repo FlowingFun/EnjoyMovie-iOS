@@ -15,7 +15,8 @@ import SwiftUI
     var details: Film?
     var settings = false
     var message = ""
-    var tab = 0
+    var previousTab = 0
+    var tab = 0 { didSet { if oldValue != 5 { previousTab = oldValue } } }
     var topOnly = false
     // Keep only the last completed search. Expiring stream URLs never go to disk.
     @ObservationIgnored private var found = [TitleKey: [Object]]()

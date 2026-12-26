@@ -11,14 +11,13 @@ import SwiftUI
                     RadialGradient(
                         colors: [app.palette.accent.opacity(0.17), .clear], center: .center, startRadius: 0,
                         endRadius: 220)
-                    VStack(spacing: 15) {
-                        CinemaMark().fill(app.palette.gradient, style: FillStyle(eoFill: true)).frame(
-                            width: 60, height: 54)
+                    VStack(spacing: 20) {
+                        BrandMark().frame(width: 82, height: 74)
                         HStack(spacing: 0) {
                             Text("ENJOY")
                             Text("MOVIE").foregroundStyle(app.palette.accent)
-                        }.bold().tracking(2)
-                    }
+                        }.font(.system(size: 16, weight: .bold)).tracking(1.5)
+                    }.offset(y: -12)
                 } else if app.api == nil {
                     Login()
                 } else {
@@ -63,54 +62,57 @@ struct Login: View {
                             form.frame(maxWidth: 390).padding(.trailing, 30)
                         }.padding(.vertical, 24)
                     } else {
-                        VStack(spacing: 20) {
+                        VStack(spacing: 23) {
                             Spotlight(login: true, wide: false, topInset: geo.safeAreaInsets.top).frame(
-                                minHeight: max(233, geo.size.height - (configure ? 366 : 304)))
+                                minHeight: max(
+                                    233, geo.size.height - (configure ? 368 : 309) - (mode == "login" ? 0 : 59)))
                             form.padding(.horizontal, geo.size.width * 0.07)
-                        }.padding(.bottom, 14)
+                        }.padding(.bottom, 4)
                     }
                 }.frame(minHeight: geo.size.height, alignment: .bottom)
             }.scrollClipDisabled().scrollDismissesKeyboard(.interactively)
-                .overlay(alignment: .topTrailing) {
-                    Button {
-                        configure.toggle()
-                    } label: {
-                        Image(systemName: "gearshape").foregroundStyle(.white).frame(width: 44, height: 44).glassPanel()
-                    }.padding().accessibilityLabel("服务器设置")
-                }
+                .environment(\.cinemaWidth, geo.size.width)
         }.onAppear {
             address = app.address
             configure = app.address.isEmpty
         }
     }
     @ViewBuilder var form: some View {
-        VStack(spacing: 12) {
-            Text(mode == "login" ? "欢迎回来" : mode == "register" ? "使用邀请码注册" : "设置新密码")
-                .font(.custom("Songti SC", size: 27)).bold().tracking(1.5).frame(
-                    maxWidth: .infinity, alignment: .leading)
+        let prompt = mode == "register" ? "设置密码（至少 10 位）" : mode == "recover" ? "临时密码" : "密码"
+        VStack(spacing: 7) {
+            Text(mode == "login" ? "欢迎回来" : mode == "register" ? "创建账号" : "设置新密码")
+                .font(.custom("STSongti-SC-Bold", size: 26)).tracking(1.5)
+                .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading).padding(.bottom, 5)
+                .contentShape(Rectangle()).onLongPressGesture { configure.toggle() }
+                .accessibilityAction(named: "服务器设置") { configure.toggle() }
             if configure {
                 field("server.rack") {
                     TextField("HTTPS 服务器地址", text: $address).keyboardType(.URL)
                 }
             }
-            field("person") { TextField("账号", text: $username).textContentType(.username) }
+            field("person") {
+                TextField(mode == "register" ? "用户名（3–32 位）" : "账号", text: $username).textContentType(.username)
+            }
             field("lock") {
                 if visible {
-                    TextField("密码", text: $password)
+                    TextField(prompt, text: $password)
                 } else {
-                    SecureField("密码", text: $password).textContentType(mode == "register" ? .newPassword : .password)
+                    SecureField(prompt, text: $password).textContentType(mode == "register" ? .newPassword : .password)
                 }
                 Button {
                     visible.toggle()
                 } label: {
-                    Image(systemName: visible ? "eye.slash" : "eye")
+                    Image(systemName: visible ? "eye.slash" : "eye").frame(width: 42, height: 42)
                 }
             }
             if mode == "register" { field("ticket") { TextField("邀请码", text: $invitation) } }
             if mode == "recover" {
-                field("lock") { SecureField("设置新密码（至少 10 位）", text: $replacement).textContentType(.newPassword) }
+                field("") { SecureField("设置新密码（至少 10 位）", text: $replacement).textContentType(.newPassword) }
             }
-            if !issue.isEmpty { Text(issue).font(.footnote).foregroundStyle(app.palette.light) }
+            if !issue.isEmpty {
+                Text(issue).font(.footnote).foregroundStyle(app.palette.light)
+                if !configure { Button("服务器设置") { configure = true }.font(.footnote) }
+            }
             Button(action: submit) {
                 HStack {
                     if busy {
@@ -118,21 +120,27 @@ struct Login: View {
                     } else {
                         CinemaMark().fill(Color.ink, style: FillStyle(eoFill: true)).frame(width: 21, height: 19)
                     }
-                    Text(mode == "login" ? "登录 Enjoy Movie" : mode == "register" ? "注册并登录" : "设置新密码并登录")
-                }.movieButton(app.palette).padding(.top, 10)
+                    Text(mode == "login" ? "登录 Enjoy Movie" : mode == "register" ? "注册并登录" : "保存并登录")
+                }.font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
+                    .frame(maxWidth: .infinity, minHeight: 50).background(
+                        app.palette.gradient, in: RoundedRectangle(cornerRadius: 12)
+                    ).padding(.top, 15)
             }
             Button(mode == "login" ? "使用邀请码注册" : "返回登录") {
                 issue = ""
                 mode = mode == "login" ? "register" : "login"
-            }.font(.footnote).padding(.vertical, 5)
+            }.font(.system(size: 14)).foregroundStyle(app.palette.light).frame(height: 45).offset(y: 3)
         }.disabled(busy).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
     }
     func field<V: View>(_ icon: String, @ViewBuilder content: () -> V) -> some View {
         HStack(spacing: 18) {
-            Image(systemName: icon).foregroundStyle(.secondary)
+            Group { if icon.isEmpty { Color.clear } else { Image(systemName: icon) } }.frame(width: 22, height: 22)
+                .foregroundStyle(.white.opacity(0.85))
             content()
         }
-        .frame(height: 48).overlay(alignment: .bottom) { Divider().background(.white.opacity(0.22)) }
+        .font(.system(size: 16)).frame(height: 52).overlay(alignment: .bottom) {
+            Divider().background(.white.opacity(0.22))
+        }
         .foregroundStyle(.white)
     }
     func submit() {

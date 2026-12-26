@@ -3,7 +3,6 @@ import SwiftUI
 
 struct Settings: View {
     @Environment(Session.self) var app
-    @Environment(\.dismiss) var dismiss
     @State private var tab = 0
     @State private var draft: Object = [:]
     @State private var page = ""
@@ -23,35 +22,83 @@ struct Settings: View {
     @State private var secret = ""
     @State private var member = ""
     @State private var reset = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var pull: CGFloat = 0
+    private var role: String { app.user.flag("admin") ? "管理员" : "成员" }
+    private var isEditor: Bool { page == "修改密码" || page == "编辑资料" }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                if !issue.isEmpty { Text(issue).foregroundStyle(app.palette.light) }
-                if busy { ProgressView() }
-                switch page {
-                case "我的账号": account
-                case "编辑资料": edit
-                case "修改密码": changePassword
-                case "邀请码管理": invitations
-                case "重置成员密码": members
-                default: preferences
-                }
-            }.scrollContentBackground(.hidden).disabled(busy)
-                .navigationTitle(page.isEmpty ? "个人设置" : page)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        if !page.isEmpty {
-                            Button("返回") { open(["修改密码", "编辑资料"].contains(page) ? "我的账号" : "") }.disabled(busy)
+        GeometryReader { geo in
+            let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            let height = min(740, geo.size.height + geo.safeAreaInsets.bottom - 14, max(screen * 0.88, 642))
+            let bottom = max(18, geo.safeAreaInsets.bottom)
+            ZStack(alignment: .bottom) {
+                Color.black.opacity(0.48).ignoresSafeArea().onTapGesture { close() }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !page.isEmpty { subheading }
+                        if !issue.isEmpty { Text(issue).foregroundStyle(app.palette.light).padding(.vertical, 10) }
+                        if busy { ProgressView() }
+                        switch page {
+                        case "我的账号": account
+                        case "编辑资料": edit
+                        case "修改密码": changePassword
+                        case "邀请码管理": invitations
+                        case "重置成员密码": members
+                        default: preferences(screen)
                         }
                     }
-                    ToolbarItem(placement: .topBarTrailing) { Button("关闭") { dismiss() }.disabled(busy) }
+                    .frame(maxWidth: .infinity, minHeight: max(0, height - bottom - 1), alignment: .topLeading)
+                    .padding(.horizontal, 21).padding(.bottom, bottom).padding(.top, 1)
                 }
-        }.presentationDragIndicator(.visible).interactiveDismissDisabled(busy)
-            .onAppear { draft = app.prefs }
-            .onDisappear { app.theme = app.prefs.text("theme") }
+                .id(page).scrollDismissesKeyboard(.interactively)
+                .frame(maxWidth: 620).frame(height: max(1, height))
+                .background { backdrop }
+                .overlay(alignment: .top) { grip }
+                .clipShape(RoundedRectangle(cornerRadius: 26))
+                .overlay(RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.12), lineWidth: 1))
+                .offset(y: geo.safeAreaInsets.bottom + pull)
+                .disabled(busy)
+            }
+        }
+        .font(.system(size: 14)).foregroundStyle(.white).buttonStyle(.plain)
+        .onAppear { draft = app.prefs }
+        .onDisappear { if app.api != nil { app.theme = app.prefs.text("theme") } }
+        .accessibilityAction(.escape) { close() }
+    }
+    private func close() { if !busy { app.settings = false } }
+    private var grip: some View {
+        Button(action: close) {
+            Capsule().fill(.white.opacity(0.35)).frame(width: 36, height: 4)
+                .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
+        }.accessibilityLabel("关闭设置")
+            .simultaneousGesture(
+                DragGesture().updating($pull) { v, dy, _ in dy = max(0, v.translation.height) }
+                    .onEnded { value in if value.predictedEndTranslation.height > 120 { close() } })
+    }
+    private var backdrop: some View {
+        ZStack(alignment: .top) {
+            Color(rgb: 0x14141c)
+            LinearGradient(
+                colors: [app.palette.accent.opacity(0.19), .clear], startPoint: .topLeading, endPoint: .center)
+            Artwork(film: app.palette.art).frame(height: page.isEmpty ? 208 : 150)
+                .opacity(page.isEmpty ? 0.52 : 0.34)
+                .mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom))
+        }.allowsHitTesting(false)
+    }
+    private var subheading: some View {
+        Text(page).font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 45)
+            .overlay(alignment: .leading) {
+                Button {
+                    open(isEditor ? "我的账号" : "")
+                } label: {
+                    Image(systemName: "chevron.left").frame(width: 38, height: 38).background(
+                        .black.opacity(0.38), in: Circle())
+                }.accessibilityLabel("返回")
+            }.padding(.top, 26).padding(.bottom, 14)
     }
     func open(_ destination: String) {
+        logout = false
         page = destination
         records = []
         issue = ""
@@ -82,80 +129,173 @@ struct Settings: View {
     func toggle(_ key: String) -> Binding<Bool> {
         Binding(get: { draft.flag(key) }, set: { draft[key] = $0 })
     }
-    @ViewBuilder var preferences: some View {
+    @ViewBuilder private func preferences(_ screen: CGFloat) -> some View {
+        Text("个人设置").font(.system(size: 22, weight: .bold)).frame(height: 28).padding(.top, 36)
         Button {
             open("我的账号")
         } label: {
-            HStack {
-                Avatar()
-                Text(app.user.text("username"))
+            HStack(spacing: 12) {
+                Avatar(size: 50)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(app.user.text("username")).font(.system(size: 16, weight: .bold))
+                    Text(role).font(.system(size: 13)).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Text("我的账号 ›").font(.footnote)
+                Text("我的账号").font(.system(size: 13))
+                Image(systemName: "chevron.right").font(.caption2)
+            }.contentShape(Rectangle())
+        }.padding(.vertical, 22)
+        let labels = ["影院主题", "观影偏好"] + (app.user.flag("admin") ? ["用户管理"] : [])
+        HStack(spacing: 4) {
+            ForEach(labels.indices, id: \.self) { i in
+                Button {
+                    tab = i
+                } label: {
+                    Text(labels[i]).font(.system(size: 13, weight: tab == i ? .semibold : .regular))
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .foregroundStyle(tab == i ? app.palette.light : Color.white.opacity(0.8))
+                        .background(
+                            tab == i ? app.palette.accent.opacity(0.21) : .clear, in: RoundedRectangle(cornerRadius: 13)
+                        )
+                }
             }
-        }.foregroundStyle(.white)
-        Picker("设置", selection: $tab) {
-            Text("影院主题").tag(0)
-            Text("观影偏好").tag(1)
-            if app.user.flag("admin") { Text("用户管理").tag(2) }
-        }.pickerStyle(.segmented)
+        }.padding(4).background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 17)).padding(.bottom, 22)
         if tab == 0 {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
                 ForEach(Palette.all) { palette in
                     Button {
                         app.theme = palette.id
                         draft["theme"] = palette.id
                     } label: {
-                        HStack {
-                            Circle().fill(palette.gradient).frame(width: 24, height: 24)
-                            Text(palette.name).font(.footnote)
-                            if app.theme == palette.id { Image(systemName: "checkmark") }
-                        }.frame(maxWidth: .infinity, minHeight: 44)
-                    }.buttonStyle(.plain)
+                        swatch(palette, height: min(84, max(56, screen * 0.09)))
+                    }
                 }
             }
         } else if tab == 1 {
-            Toggle("自动连播", isOn: toggle("autoplay"))
-            Toggle("个性化推荐", isOn: toggle("personalized"))
-            Toggle("首页续看", isOn: toggle("show_resume"))
+            VStack(spacing: 12) {
+                preference("自动连播", "本集结束后自动播放下一集", "autoplay")
+                preference("个性化推荐", "根据收藏与观看记录为你推荐", "personalized")
+                preference("首页显示「继续观看」", "隐藏后仍会保留播放进度", "show_resume")
+            }
         } else {
-            Button("邀请码管理") { open("邀请码管理") }
-            Button("重置成员密码") { open("重置成员密码") }
+            VStack(spacing: 12) {
+                action("邀请码管理", "ticket", "生成邀请码，查看或撤销邀请").padding(.horizontal, 15).panel()
+                action("重置成员密码", "key", "为成员生成一次性临时密码").padding(.horizontal, 15).panel()
+            }
         }
         if tab != 2 {
-            Button("恢复默认") {
-                draft["theme"] = "ember"
-                app.theme = "ember"
-                for key in ["autoplay", "personalized", "show_resume"] { draft[key] = true }
-            }
-            Button("保存设置") {
+            Spacer(minLength: 16)
+            footer(
+                "恢复默认", "保存设置",
+                cancel: {
+                    draft["theme"] = "ember"
+                    app.theme = "ember"
+                    for key in ["autoplay", "personalized", "show_resume"] { draft[key] = true }
+                }
+            ) {
                 perform { api in
                     let saved = try await api.object("preferences", body: draft)
                     app.apply(saved)
-                    dismiss()
+                    app.settings = false
                 }
             }
         }
     }
-    @ViewBuilder var account: some View {
-        HStack {
-            Avatar()
-            Text(app.user.text("username"))
-        }
-        Button("编辑资料") { open("编辑资料") }
-        Button("修改密码") { open("修改密码") }
-        Button("退出登录", role: .destructive) { logout = true }
-            .confirmationDialog("确认退出登录？", isPresented: $logout, titleVisibility: .visible) {
-                Button("确认退出", role: .destructive) { app.logout() }
+    private func swatch(_ palette: Palette, height: CGFloat) -> some View {
+        let selected = app.theme == palette.id
+        return Artwork(film: palette.art).frame(height: height)
+            .overlay(
+                LinearGradient(colors: [palette.accent, .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .overlay(LinearGradient(colors: [.clear, Color.base.opacity(0.83)], startPoint: .top, endPoint: .bottom))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(alignment: .bottomLeading) {
+                Text(palette.name).font(.system(size: 14, weight: .semibold)).padding(12)
             }
+            .overlay(alignment: .topTrailing) { if selected { Image(systemName: "checkmark").bold().padding(11) } }
+            .overlay(
+                RoundedRectangle(cornerRadius: 17).inset(by: -3).stroke(selected ? palette.light : .clear, lineWidth: 2)
+            )
+    }
+    private func preference(_ title: String, _ hint: String, _ key: String) -> some View {
+        Toggle(isOn: toggle(key)) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.system(size: 15))
+                Text(hint).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+        }.tint(app.palette.accent).padding(.horizontal, 16).frame(minHeight: 76).panel()
+    }
+    private func action(_ title: String, _ icon: String, _ hint: String = "") -> some View {
+        Button {
+            open(title)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 17)).foregroundStyle(app.palette.light)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title)
+                    if !hint.isEmpty { Text(hint).font(.system(size: 12)).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }.frame(minHeight: hint.isEmpty ? 53 : 86).contentShape(Rectangle())
+        }
+    }
+    private func footer(
+        _ left: String = "取消", _ right: String, enabled: Bool = true, cancel: (() -> Void)? = nil,
+        submit: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Spacer()
+            Button(left) { if let cancel { cancel() } else { open(isEditor ? "我的账号" : "") } }.sheetButton(nil)
+            Button(right, action: submit).sheetButton(app.palette).disabled(!enabled).opacity(enabled ? 1 : 0.45)
+        }
+    }
+    @ViewBuilder var account: some View {
+        VStack(spacing: 4) {
+            Avatar(size: 64)
+            Text(app.user.text("username")).font(.system(size: 18, weight: .bold)).padding(.top, 5)
+            Text(role).font(.system(size: 12)).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity).padding(.bottom, 20)
+        VStack(spacing: 0) {
+            action("编辑资料", "square.and.pencil")
+            Divider()
+            action("修改密码", "lock")
+        }.padding(.horizontal, 15).panel().padding(.bottom, 14)
+        if logout {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("要在这台设备上退出登录吗？")
+                footer("取消", "确认退出", cancel: { logout = false }) { app.logout() }
+            }.padding(15).panel()
+        } else {
+            Button {
+                logout = true
+            } label: {
+                Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
+            }
+            .font(.system(size: 13)).foregroundStyle(Color(rgb: 0xff9898)).frame(maxWidth: .infinity, minHeight: 45)
+        }
+    }
+    func field<V: View>(_ name: String, @ViewBuilder input: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name).font(.system(size: 13)).frame(height: 19)
+            input().font(.system(size: 16)).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 46)
+                .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.16)))
+        }
     }
     @ViewBuilder var edit: some View {
-        if let photo {
-            Image(uiImage: photo).resizable().scaledToFill().frame(width: 72, height: 72).clipShape(Circle())
-        } else if !removeAvatar {
-            Avatar()
-        }
-        PhotosPicker("更换头像", selection: $selection, matching: .images)
-            .task(id: selection) {
+        HStack(spacing: 12) {
+            PhotosPicker(selection: $selection, matching: .images) {
+                HStack(spacing: 12) {
+                    if let photo {
+                        Image(uiImage: photo).resizable().scaledToFill().frame(width: 64, height: 64).clipShape(
+                            Circle())
+                    } else {
+                        Avatar(size: 64, defaultOnly: removeAvatar)
+                    }
+                    Text("更换头像")
+                }
+            }.task(id: selection) {
                 guard let selection else { return }
                 guard let data = try? await selection.loadTransferable(type: Data.self), data.count <= 10 * 1024 * 1024,
                     let image = UIImage(data: data)
@@ -168,13 +308,18 @@ struct Settings: View {
                     removeAvatar = false
                 }
             }
-        Button("恢复默认") {
-            removeAvatar = true
-            selection = nil
-            photo = nil
-        }
-        TextField("用户名", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
-        Button("保存资料") {
+            if photo != nil || (!removeAvatar && !app.user.text("avatar").isEmpty) {
+                Button("恢复默认") {
+                    removeAvatar = true
+                    selection = nil
+                    photo = nil
+                }
+            }
+        }.font(.system(size: 13)).foregroundStyle(app.palette.light).padding(.top, 6).padding(.bottom, 20)
+        field("用户名") { TextField("", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled() }
+        Text("3–32 位，支持中文、字母、数字及 -、_").font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+        if username != app.user.text("username") { Text("下次登录请使用新用户名，密码不变。").font(.caption) }
+        footer("取消", "保存资料") {
             perform { api in
                 var data: Object = ["username": username, "revision": Int(app.user.number("revision"))]
                 if removeAvatar { data["pixels"] = NSNull() }
@@ -183,7 +328,7 @@ struct Settings: View {
                 app.user.merge(user) { _, new in new }
                 open("我的账号")
             }
-        }
+        }.padding(.top, 22)
     }
     func rgb(_ image: UIImage) throws -> String {
         let edge = 112
@@ -210,76 +355,126 @@ struct Settings: View {
         return pixels.base64EncodedString()
     }
     @ViewBuilder var changePassword: some View {
-        SecureField("当前密码", text: $current)
-        SecureField("新密码（10–128 位）", text: $password).textContentType(.newPassword)
-        SecureField("确认新密码", text: $repeatPassword).textContentType(.newPassword)
-        Button("确认修改") {
-            guard password == repeatPassword else {
-                issue = "两次密码不一致"
-                return
-            }
-            perform { api in
-                _ = try await api.object("identity", body: ["action": "password", "current": current, "new": password])
-                open("我的账号")
-                issue = "密码已修改"
+        VStack(alignment: .leading, spacing: 20) {
+            Text("修改后，其他设备需重新登录。").font(.caption).foregroundStyle(.secondary)
+            field("当前密码") { SecureField("", text: $current).textContentType(.password) }
+            field("新密码") { SecureField("10–128 位", text: $password).textContentType(.newPassword) }
+            field("确认新密码") { SecureField("", text: $repeatPassword).textContentType(.newPassword) }
+            footer("取消", "确认修改") {
+                guard password == repeatPassword else {
+                    issue = "两次密码不一致"
+                    return
+                }
+                perform { api in
+                    _ = try await api.object(
+                        "identity", body: ["action": "password", "current": current, "new": password])
+                    open("我的账号")
+                    issue = "密码已修改"
+                }
             }
         }
     }
     @ViewBuilder var code: some View {
         if !secret.isEmpty {
-            Section("仅显示一次，请及时复制") {
-                Text(secret).monospaced().textSelection(.enabled)
-                Button("复制") {
-                    UIPasteboard.general.setItems(
-                        [["public.utf8-plain-text": secret]],
-                        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+            VStack(alignment: .leading, spacing: 8) {
+                Text("仅显示一次，请及时复制。").font(.caption)
+                HStack {
+                    Text(secret).monospaced().textSelection(.enabled)
+                    Spacer()
+                    Button("复制") {
+                        UIPasteboard.general.setItems(
+                            [["public.utf8-plain-text": secret]],
+                            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+                    }.foregroundStyle(app.palette.light)
                 }
-            }
+            }.padding(12).panel()
         }
     }
     @ViewBuilder var invitations: some View {
-        TextField("备注（可选）", text: $label)
-        Picker("有效期", selection: $days) { ForEach([1, 7, 30], id: \.self) { Text("\($0) 天") } }
-        Button("生成邀请码") {
-            perform { api in
-                secret = try await api.object("invitations", body: ["action": "issue", "days": days, "label": label])
-                    .text("code")
-                records = try await api.list("invitations")
-            }
+        HStack(spacing: 14) {
+            field("邀请备注") { TextField("选填", text: $label) }
+            field("有效期") {
+                Menu {
+                    ForEach([1, 7, 30], id: \.self) { n in Button("\(n) 天") { days = n } }
+                } label: {
+                    HStack {
+                        Text("\(days) 天")
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                }
+            }.frame(width: 110)
         }
+        HStack {
+            Text("每枚邀请码限一人使用").font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Button("生成邀请码") {
+                perform { api in
+                    secret = try await api.object(
+                        "invitations", body: ["action": "issue", "days": days, "label": label]
+                    ).text("code")
+                    records = try await api.list("invitations")
+                }
+            }.sheetButton(app.palette)
+        }.padding(.top, 14).padding(.bottom, 22)
         code
-        Section("邀请记录") {
-            Button("刷新") { perform { api in records = try await api.list("invitations") } }
-            ForEach(records.indices, id: \.self) { i in
-                let row = records[i]
-                let status = row.text("status")
-                VStack(alignment: .leading) {
+        Divider()
+        HStack {
+            Text("邀请记录").font(.system(size: 15, weight: .bold))
+            Spacer()
+            Button("刷新") { perform { api in records = try await api.list("invitations") } }.foregroundStyle(
+                app.palette.light)
+        }.frame(height: 59)
+        if records.isEmpty && !busy {
+            Text("暂无邀请记录").font(.system(size: 13)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 60)
+        }
+        ForEach(records.indices, id: \.self) { i in
+            let row = records[i]
+            let status = row.text("status")
+            HStack {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(row.text("label") + " ··· " + row.text("suffix"))
                     Text(
                         (["used": "已使用", "active": "有效", "expired": "已过期", "revoked": "已撤销"][status] ?? status) + " "
                             + row.text("member"))
                     Text("到期 " + Date(timeIntervalSince1970: row.number("expires")).formatted()).font(.caption)
-                    if status == "active" {
-                        Button("撤销", role: .destructive) {
-                            perform { api in
-                                _ = try await api.object(
-                                    "invitations", body: ["action": "revoke", "id": Int(row.number("id"))])
-                                records = try await api.list("invitations")
-                            }
-                        }.buttonStyle(.borderless)
-                    }
                 }
-            }
+                Spacer()
+                if status == "active" {
+                    Button("撤销", role: .destructive) {
+                        perform { api in
+                            _ = try await api.object(
+                                "invitations", body: ["action": "revoke", "id": Int(row.number("id"))])
+                            records = try await api.list("invitations")
+                        }
+                    }.sheetButton(nil)
+                }
+            }.padding(.vertical, 10)
+            Divider()
         }
     }
     @ViewBuilder var members: some View {
-        Picker("选择成员", selection: $member) {
-            Text("请选择").tag("")
-            ForEach(records.indices, id: \.self) { i in Text(records[i].text("username")).tag(records[i].text("id")) }
-        }
-        SecureField("管理员密码", text: $current)
-        Button("确认重置", role: .destructive) { reset = true }.disabled(member.isEmpty || current.isEmpty)
-            .confirmationDialog("重置后该成员的原密码和所有会话将失效。临时密码 24 小时内有效。", isPresented: $reset, titleVisibility: .visible) {
+        if secret.isEmpty {
+            field("成员账号") {
+                Menu {
+                    ForEach(records.indices, id: \.self) { i in
+                        Button(records[i].text("username")) { member = records[i].text("id") }
+                    }
+                } label: {
+                    HStack {
+                        Text(records.first(where: { $0.text("id") == member })?.text("username") ?? "请选择成员")
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                }
+            }.padding(.bottom, 20)
+            field("管理员密码") { SecureField("", text: $current) }
+            Text("重置后，原密码立即失效，该成员将从所有设备退出登录。").font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 5)
+            if records.isEmpty && !busy { Text("暂无可重置的成员账号").foregroundStyle(app.palette.light).padding(.top, 14) }
+            footer("取消", "确认重置", enabled: !member.isEmpty && !current.isEmpty) { reset = true }
+                .padding(.top, 18)
+                .confirmationDialog("重置后该成员的原密码和所有会话将失效。临时密码 24 小时内有效。", isPresented: $reset, titleVisibility: .visible)
+            {
                 Button("确认重置", role: .destructive) {
                     guard let user = records.first(where: { $0.text("id") == member }) else { return }
                     perform { api in
@@ -292,6 +487,23 @@ struct Settings: View {
                     }
                 }
             }
-        code
+        } else {
+            code
+            Text("临时密码 24 小时内有效，请私下交给成员本人。").font(.caption)
+        }
+    }
+}
+
+extension View {
+    fileprivate func panel() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 17)
+        return background(.white.opacity(0.035), in: shape).overlay(shape.stroke(.white.opacity(0.09)))
+    }
+    fileprivate func sheetButton(_ palette: Palette?) -> some View {
+        self.font(.system(size: 13, weight: palette == nil ? .regular : .semibold))
+            .padding(.horizontal, 16).frame(height: 37)
+            .foregroundStyle(palette == nil ? Color.white : Color.ink)
+            .background { if let palette { palette.gradient } else { Color.white.opacity(0.06) } }
+            .clipShape(RoundedRectangle(cornerRadius: 8)).frame(minHeight: 44).contentShape(Rectangle())
     }
 }

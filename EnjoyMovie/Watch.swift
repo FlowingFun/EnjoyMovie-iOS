@@ -258,14 +258,88 @@ struct Watch: View {
     @State private var expanded = false
     @State private var cinema = false
     @GestureState private var offset: CGFloat = 0
+    @Binding var full: Bool
+    private var identity: some View {
+        let saved = app.profile.saved(film)
+        return HStack(spacing: 12) {
+            Artwork(film: film).frame(width: 54, height: 81).clipShape(RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(film.name).font(.system(size: 21, weight: .bold)).frame(minHeight: 28).lineLimit(2)
+                Text(
+                    [film.year, film.kind, model.info.text("duration")].filter { !$0.isEmpty }.joined(
+                        separator: "  ·  ")
+                )
+                .foregroundStyle(.white.opacity(0.66)).font(.system(size: 12)).frame(minHeight: 19)
+            }
+            Spacer(minLength: 0)
+            Button {
+                app.favorite(film)
+            } label: {
+                Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 19))
+                    .foregroundStyle(saved ? app.palette.accent : .white)
+                    .frame(width: 45, height: 45).background(.white.opacity(0.025), in: Circle()).overlay(
+                        Circle().stroke(.white.opacity(0.16)))
+            }.accessibilityLabel(saved ? "取消收藏" : "收藏")
+        }
+    }
+    private var synopsis: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(model.info.text("description")).lineLimit(expanded ? nil : 2).lineSpacing(7).font(.system(size: 14))
+                .frame(minHeight: 50).foregroundStyle(.white.opacity(0.79))
+            if expanded {
+                ForEach(["director", "cast", "genre"], id: \.self) { field in
+                    if !model.info.text(field).isEmpty {
+                        Text(model.info.text(field)).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Text(expanded ? "收起详情" : "展开详情")
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 10))
+                }
+                .frame(height: 40).foregroundStyle(app.palette.light).font(.system(size: 13))
+            }
+        }.padding(.top, 13)
+    }
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("播放线路").font(.system(size: 17, weight: .bold)).frame(height: 26)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(Array(model.visibleLines.enumerated()), id: \.element.id) { i, stream in
+                        Button("线路" + ["一", "二", "三"][i]) { model.select(model.episode, line: stream) }
+                            .frame(width: 71, height: 40).chip(stream.id == model.active?.id ? app.palette.light : nil)
+                    }
+                }
+            }
+        }.padding(.top, 22)
+    }
+    private var info: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    identity
+                    if !model.info.text("description").isEmpty { synopsis }
+                    if model.routes.episodes.count > 1 || film.series {
+                        Episodes(model: model, series: film.series)
+                    }
+                    if !model.visibleLines.isEmpty { lines }
+                }.padding(20).padding(.bottom, 10)
+                Rail(title: "更多推荐", items: app.catalog.related(film))
+            }.padding(.bottom, 100)
+        }
+    }
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
                 ZStack {
                     PlayerSurface(player: model.player)
                     if model.busy || !model.error.isEmpty {
-                        Artwork(film: film, wide: true, large: true).overlay(.black.opacity(0.45))
-                        if model.busy { ProgressView().controlSize(.large) }
+                        Artwork(film: film, wide: true, large: true, fit: true).overlay(.black.opacity(0.44))
+                        if model.busy { BrandMark().frame(width: 44, height: 40).accessibilityLabel("加载中") }
                     }
                     if !model.error.isEmpty {
                         VStack {
@@ -273,63 +347,31 @@ struct Watch: View {
                             Button("重新查找线路") { retry += 1 }
                         }
                     }
-                }.frame(height: cinema ? geo.size.height : min(geo.size.width * 9 / 16, geo.size.height * 0.62))
-                    .overlay {
-                        if model.error.isEmpty { Transport(model: model, film: film, cinema: $cinema) }
-                    }
-                    .overlay(alignment: .topLeading) {
-                        if !model.error.isEmpty {
-                            Button {
-                                app.playing = nil
-                            } label: {
-                                Image(systemName: "chevron.left").frame(width: 48, height: 48)
-                            }
+                }.frame(
+                    height: full
+                        ? geo.size.height
+                        : cinema ? geo.size.height * 0.674 : min(geo.size.width * 9 / 16, geo.size.height * 0.62)
+                )
+                .overlay {
+                    if model.error.isEmpty { Transport(model: model, film: film, cinema: $cinema, full: $full) }
+                }
+                .overlay(alignment: .topLeading) {
+                    if !model.error.isEmpty {
+                        Button {
+                            app.playing = nil
+                        } label: {
+                            Image(systemName: "chevron.left").frame(width: 48, height: 48)
                         }
                     }
-                if !cinema {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 17) {
-                            HStack {
-                                Text(film.name).font(.title2.bold())
-                                Spacer()
-                                if let next = model.next { Button("下一集") { model.select(next) } }
-                                Button {
-                                    app.favorite(film)
-                                } label: {
-                                    Image(systemName: app.profile.saved(film) ? "heart.fill" : "heart").font(.title2)
-                                }.accessibilityLabel("收藏")
-                            }
-                            Text([film.year, film.kind, model.info.text("genre")].joined(separator: " · "))
-                                .foregroundStyle(.secondary)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack {
-                                    ForEach(Array(model.visibleLines.enumerated()), id: \.element.id) { i, stream in
-                                        Button("线路" + ["一", "二", "三"][i]) {
-                                            model.select(model.episode, line: stream)
-                                        }
-                                        .padding(11).glassPanel(10).foregroundStyle(
-                                            stream.id == model.active?.id ? app.palette.light : .white)
-                                    }
-                                }
-                            }
-                            if !model.info.text("description").isEmpty {
-                                Text(model.info.text("description")).lineLimit(expanded ? nil : 2).lineSpacing(6)
-                                Button(expanded ? "收起详情" : "展开详情") { expanded.toggle() }
-                            }
-                            if model.routes.episodes.count > 1 || film.series {
-                                Episodes(model: model, series: film.series)
-                            }
-                        }.font(.subheadline).padding(20)
-                        Rail(title: "更多推荐", items: app.catalog.suggested([film], kind: film.kind))
-                    }
                 }
+                if !full { info }
             }.frame(width: geo.size.width, height: geo.size.height)
         }
         .background(Color.base.ignoresSafeArea())
-        .statusBarHidden(cinema)
+        .statusBarHidden(full)
         .offset(x: offset)
         .overlay(alignment: .leading) {
-            if !cinema {
+            if !full {
                 Color.clear.frame(width: 18).contentShape(Rectangle()).gesture(
                     DragGesture(minimumDistance: 15).updating($offset) { value, state, _ in
                         if value.translation.width > abs(value.translation.height) { state = value.translation.width }
@@ -371,7 +413,17 @@ struct Episodes: View {
         let index = items.firstIndex(of: model.episode) ?? 0
         let first = expanded ? 0 : max(0, index - 7)
         let visible = Array(items.dropFirst(first).prefix(expanded ? items.count : 8))
-        Text(series ? "选集" : editions.isEmpty ? "播放内容" : "选期").font(.headline)
+        HStack(spacing: 9) {
+            Text(series ? "选集" : editions.isEmpty ? "播放内容" : "选期").font(.system(size: 17, weight: .bold))
+            if let label = routes.groups[model.episode]?.first?.label {
+                Text("正在播放 · " + label).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+            }
+            Spacer()
+            if let next = model.next {
+                Button("下一集") { model.select(next) }.font(.system(size: 13, weight: .semibold)).foregroundStyle(
+                    app.palette.light)
+            }
+        }.frame(height: 40).padding(.top, 10).padding(.bottom, 8)
         if editions.count > 1 {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
@@ -388,16 +440,23 @@ struct Episodes: View {
                 }
             }
         }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: editions.isEmpty ? 64 : 105))]) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: editions.isEmpty ? 72 : 105), spacing: 7)], spacing: 7) {
             ForEach(visible, id: \.self) { ep in
                 let title = routes.issues[ep]?.name ?? routes.groups[ep]?.first?.label ?? String(ep + 1)
                 Button(title.isEmpty ? String(ep + 1) : title) { model.select(ep) }
-                    .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44).glassPanel(8)
-                    .foregroundStyle(ep == model.episode ? app.palette.light : .white)
+                    .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 40).chip(
+                        ep == model.episode ? app.palette.light : nil)
             }
         }
         if items.count > 8 {
-            Button(expanded ? "收起" : "展开全部（\(items.count)）") { expanded.toggle() }.frame(maxWidth: .infinity)
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack {
+                    Text(expanded ? "收起" : "展开全部（共 \(items.count) 集）")
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                }.foregroundStyle(app.palette.light).font(.system(size: 13)).frame(maxWidth: .infinity, minHeight: 40)
+            }.padding(.top, 6)
         }
     }
 }

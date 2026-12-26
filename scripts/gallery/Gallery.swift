@@ -35,6 +35,7 @@ import SwiftUI
         return app
     }
     static func simulate(_ model: Playback, _ film: Film) {
+        model.film = film
         model.info = film.data
         var row = film.data
         row["src"] = "test"

@@ -75,6 +75,13 @@ struct Film: Identifiable {
         let english = ["INTERSTELLAR", "DUNE · PART TWO", "INCEPTION", "THE DARK KNIGHT", "OPPENHEIMER"]
         let genres = ["科幻 · 冒险", "科幻 · 冒险", "科幻 · 悬疑", "动作 · 犯罪", "剧情 · 传记"]
         let times = ["2 小时 49 分", "2 小时 46 分", "2 小时 28 分", "2 小时 32 分", "3 小时"]
+        let summaries = [
+            "地球日渐荒芜，库珀穿越虫洞寻找新家园，留在地球的女儿也在寻找拯救人类的答案。",
+            "在沙漠星球厄拉科斯，保罗与弗雷曼人并肩作战，必须在挚爱与族人的未来之间做出选择。",
+            "一支能够潜入梦境的队伍接下委托，要将一个念头植入目标的潜意识深处。",
+            "蝙蝠侠与检察官携手整顿哥谭市的犯罪势力，小丑的出现却打破了他们的计划。",
+            "物理学家奥本海默带领团队研制原子弹，并在战后面对这项发明带来的深远影响。",
+        ]
         return names.indices.map { i in
             var row: Object = [
                 "name": names[i], "year": years[i], "kind": i < 10 ? "电影" : "剧集", "pic": "art/\(i+4).webp?v=1",
@@ -84,6 +91,7 @@ struct Film: Identifiable {
                 row["english"] = english[i]
                 row["genre"] = genres[i]
                 row["duration"] = times[i]
+                row["description"] = summaries[i]
             }
             if i >= 10 { row["country"] = "欧美" }
             return Film(row)
@@ -145,6 +153,12 @@ struct Catalog {
         }
     }
     func lookup(_ film: Film) -> Film { index[film.id].map { all[$0] } ?? film }
+    func related(_ film: Film) -> [Film] {
+        var list = suggested([film], kind: film.kind)
+        let used = Set(list.map(\.id))
+        list += Film.classics.filter { $0.kind == film.kind && $0.id != film.id && !used.contains($0.id) }
+        return Array(list.prefix(12))
+    }
     func suggested(_ seeds: [Film], kind: String? = nil) -> [Film] {
         let seen = Set(seeds.map(\.id))
         var weights: [String: Int] = [:]
