@@ -19,6 +19,7 @@ struct Settings: View {
     @State private var removeAvatar = false
     @State private var records: [Object] = []
     @State private var copied = false
+    @Environment(\.scenePhase) private var phase
     @State private var revoking: Int?
     @State private var secret = ""
     @State private var member = ""
@@ -34,7 +35,7 @@ struct Settings: View {
             let height = min(fittedHeight, geo.size.height + geo.safeAreaInsets.bottom - 16, 780)
             let bottom = max(22, geo.safeAreaInsets.bottom - 6)
             ZStack(alignment: .bottom) {
-                Color.black.opacity(0.39).ignoresSafeArea().onTapGesture { close() }
+                Color.black.opacity(0.31).background(.ultraThinMaterial).ignoresSafeArea().onTapGesture { close() }
                 VStack(spacing: 0) {
                     if !page.isEmpty { subheading.padding(.horizontal, 21) }
                     ScrollView {
@@ -426,7 +427,7 @@ struct Settings: View {
     }
     private var code: some View {
         HStack(spacing: 8) {
-            Text(secret).font(.system(size: 15, weight: .medium, design: .monospaced))
+            Text(secret).font(.system(size: 15, weight: .medium, design: .monospaced)).minimumScaleFactor(0.8)
                 .textSelection(.enabled).privacySensitive().fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(copied ? "已复制" : "复制", action: copySecret)
@@ -436,7 +437,9 @@ struct Settings: View {
     }
     private func reloadInvites(_ api: Service) async throws {
         let rows = try await api.list("invitations")
-        records = rows
+        try Task.checkCancellation()
+        guard page == "邀请码管理", app.api?.token == api.token else { return }
+        if !(records as NSArray).isEqual(to: rows) { records = rows }
         if !secret.isEmpty
             && !rows.contains(where: {
                 $0.text("status") == "active" && $0.text("suffix") == String(secret.suffix(4))
@@ -482,6 +485,22 @@ struct Settings: View {
                 }.foregroundStyle(.white.opacity(0.72)).accessibilityLabel("刷新邀请记录")
             }
         }.padding(.top, secret.isEmpty ? 16 : 0)
+            .task(id: phase == .active && !busy && revoking == nil) {
+                // The task lives with this page and is cancelled on edits, dismissal or backgrounding.
+                guard phase == .active, !busy, revoking == nil, let api = app.api else { return }
+                while !Task.isCancelled {
+                    do {
+                        try await Task.sleep(for: .seconds(10))
+                        try await reloadInvites(api)
+                    } catch Failure.expired {
+                        if !Task.isCancelled { app.handle(Failure.expired, api) }
+                        return
+                    } catch {
+                        // Keep the last known state during transient connection failures.
+                        if Task.isCancelled { return }
+                    }
+                }
+            }
         if records.isEmpty && !busy && issue.isEmpty {
             Text("暂无邀请记录").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 64)
         }
@@ -495,7 +514,7 @@ struct Settings: View {
         let status = row.text("status")
         let suffix = row.text("suffix")
         let label = row.text("label")
-        let state = ["used": "已使用", "active": "有效", "expired": "已过期", "revoked": "已撤销"][status] ?? status
+        let state = ["used": "已使用", "active": "未使用", "expired": "已过期", "revoked": "已撤销"][status] ?? status
         let time = Date(timeIntervalSince1970: row.number(status == "used" ? "used_at" : "expires"))
         let date = time.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute())
         return HStack(spacing: 10) {
@@ -514,24 +533,27 @@ struct Settings: View {
             }
             Spacer(minLength: 0)
             if status == "active" {
-                Button("撤销") { revoking = id }
-                    .font(.system(size: 13)).foregroundStyle(Color(rgb: 0xffb0ab))
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-                    .accessibilityLabel("撤销尾号 " + suffix + " 的邀请码")
-                    .confirmationDialog(
-                        "撤销后，尾号 " + suffix + " 的邀请码将立即失效。",
-                        isPresented: Binding(get: { revoking == id }, set: { if !$0 { revoking = nil } }),
-                        titleVisibility: .visible
-                    ) {
-                        Button("确认撤销", role: .destructive) {
-                            perform { api in
-                                _ = try await api.object("invitations", body: ["action": "revoke", "id": id])
-                                if secret.hasSuffix(suffix) { secret = "" }
-                                try await reloadInvites(api)
-                            }
+                Button {
+                    revoking = id
+                } label: {
+                    Text("撤销").font(.system(size: 13)).foregroundStyle(Color(rgb: 0xffb0ab))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("撤销尾号 " + suffix + " 的邀请码")
+                .confirmationDialog(
+                    "撤销后，尾号 " + suffix + " 的邀请码将立即失效。",
+                    isPresented: Binding(get: { revoking == id }, set: { if !$0 { revoking = nil } }),
+                    titleVisibility: .visible
+                ) {
+                    Button("确认撤销", role: .destructive) {
+                        perform { api in
+                            _ = try await api.object("invitations", body: ["action": "revoke", "id": id])
+                            if secret.hasSuffix(suffix) { secret = "" }
+                            try await reloadInvites(api)
                         }
-                        Button("取消", role: .cancel) {}
                     }
+                    Button("取消", role: .cancel) {}
+                }
             }
         }.frame(minHeight: 44).padding(.vertical, 8)
     }
