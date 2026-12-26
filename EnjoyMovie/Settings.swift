@@ -33,7 +33,7 @@ struct Settings: View {
     var body: some View {
         GeometryReader { geo in
             let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
-            let height = min(fittedHeight, geo.size.height + geo.safeAreaInsets.bottom - 16, 780)
+            let height = min(fittedHeight, geo.size.height + geo.safeAreaInsets.bottom - 16, 900)
             let bottom = max(22, geo.safeAreaInsets.bottom - 6)
             ZStack(alignment: .bottom) {
                 Color.black.opacity(0.31).background(.ultraThinMaterial).ignoresSafeArea().onTapGesture { close() }
@@ -154,6 +154,10 @@ struct Settings: View {
         Binding(get: { draft.flag(key) }, set: { draft[key] = $0 })
     }
     @ViewBuilder private func preferences(_ screen: CGFloat) -> some View {
+        // Use the extra height on taller phones for the preview and controls.
+        let room = min(1, max(0, (screen - 710) / 150))
+        let previewHeight = min(158, max(94, 94 + (screen - 710) * 0.43))
+        let swatchHeight = min(60, max(44, screen * 0.059 + 6 * room))
         Text("个人设置").font(.system(size: 20, weight: .semibold, design: .serif)).frame(
             maxWidth: .infinity, minHeight: 44
         ).padding(.top, 23)
@@ -171,7 +175,7 @@ struct Settings: View {
 
                 Image(systemName: "chevron.right").font(.caption2)
             }.contentShape(Rectangle())
-        }.accessibilityHint("打开我的账号").padding(.top, 9).padding(.bottom, 20)
+        }.accessibilityHint("打开我的账号").padding(.top, 9 + 6 * room).padding(.bottom, 20 + 6 * room)
         let labels = ["影院主题", "观影偏好"] + (app.user.flag("admin") ? ["用户管理"] : [])
         HStack(spacing: 4) {
             ForEach(labels.indices, id: \.self) { i in
@@ -186,7 +190,7 @@ struct Settings: View {
                         )
                 }
             }
-        }.padding(4).background(.black.opacity(0.23), in: Capsule()).padding(.bottom, 20)
+        }.padding(4).background(.black.opacity(0.23), in: Capsule()).padding(.bottom, 20 + 6 * room)
         if tab == 0 {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -196,41 +200,41 @@ struct Settings: View {
                         .frame(width: 54, height: 54).glassPanel(27, interactive: false)
                         .accessibilityHidden(true)
                 }
-                .padding(18).frame(height: screen < 760 ? 94 : 116)
+                .padding(18).frame(height: previewHeight)
                 .background {
                     Artwork(film: app.palette.art, large: true).overlay(
                         LinearGradient(
                             colors: [Color.black.opacity(0.8), app.palette.accent.opacity(0.31)], startPoint: .leading,
                             endPoint: .trailing))
                 }.clipShape(RoundedRectangle(cornerRadius: 21))
-            }.padding(.bottom, 15)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 8) {
+            }.padding(.bottom, 15 + 5 * room)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 8 + 4 * room) {
                 ForEach(Palette.all) { palette in
                     Button {
                         app.previewTheme = palette.id
                         draft["theme"] = palette.id
                     } label: {
-                        swatch(palette, height: min(54, max(44, screen * 0.059)))
+                        swatch(palette, height: swatchHeight)
                     }.accessibilityAddTraits(app.palette.id == palette.id ? .isSelected : [])
                 }
             }
         } else if tab == 1 {
-            VStack(spacing: 0) {
+            VStack(spacing: 10 * room) {
                 preference("自动连播", "本集结束后自动播放下一集", "autoplay")
                 Divider().padding(.leading, 16)
                 preference("个性化推荐", "根据收藏与观看记录为你推荐", "personalized")
                 Divider().padding(.leading, 16)
                 preference("首页显示「继续观看」", "隐藏后仍会保留播放进度", "show_resume")
-            }.panel()
+            }.padding(.vertical, 10 * room).panel()
         } else {
-            VStack(spacing: 0) {
+            VStack(spacing: 12 * room) {
                 action("邀请码管理", "ticket")
                 Divider().padding(.leading, 48)
                 action("重置成员密码", "key")
-            }.padding(.horizontal, 15).panel()
+            }.padding(.horizontal, 15).padding(.vertical, 12 * room).panel()
         }
         if tab != 2 {
-            Color.clear.frame(height: 20)
+            Color.clear.frame(height: 20 + 4 * room)
             footer(
                 "恢复默认", "保存设置",
                 cancel: {
