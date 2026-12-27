@@ -22,7 +22,9 @@ import XCTest
     private func choose(_ label: String, y: CGFloat = 0.5) {
         let button = app.buttons["filter." + label].firstMatch
         touch(button, y: y)
-        XCTAssertTrue(button.isSelected, "Filter did not change: " + label)
+        // Replacing an empty shelf with a grid can publish the new selection
+        // one accessibility snapshot after the coordinate tap returns.
+        XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 12), "Filter did not change: " + label)
         XCTAssertFalse(app.buttons["更多播放选项"].exists)
     }
 
@@ -36,7 +38,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1)
         capture("Series")
         choose("国产")
-        XCTAssertTrue(app.staticTexts["1 部"].exists)
+        XCTAssertTrue(app.staticTexts["1 部"].waitForExistence(timeout: 8))
         capture("Domestic")
         for region in ["欧美", "日韩", "国产"] {
             choose("全部")
@@ -57,9 +59,11 @@ import XCTest
         choose("剧集")
         XCTAssertTrue(app.buttons["我的收藏"].firstMatch.isSelected)
         choose("全部")
+        XCTAssertTrue(app.staticTexts["4 部"].waitForExistence(timeout: 8))
+        capture("Favorites")
         touch(app.buttons["历史"].firstMatch)
         touch(app.buttons["管理"].firstMatch)
-        XCTAssertTrue(app.buttons["完成"].exists)
+        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["更多播放选项"].exists)
         capture("History")
     }
