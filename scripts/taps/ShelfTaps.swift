@@ -53,7 +53,7 @@ import XCTest
         choose("剧情")
         choose("全部")
         choose("动作", y: 0.8)
-        touch(app.buttons["收藏"].firstMatch)
+        touch(app.buttons["我的收藏"].firstMatch)
         choose("剧集")
         choose("全部")
         touch(app.buttons["历史"].firstMatch)
