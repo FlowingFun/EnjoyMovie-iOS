@@ -45,6 +45,7 @@ jobs:
           persist-credentials: false
       - run: TAP_TESTS=1 scripts/gallery.sh
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: ShelfTaps-${{ github.run_number }}
           path: build/screens

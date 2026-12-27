@@ -19,11 +19,12 @@ phones=[d for family,items in json.load(sys.stdin)["devices"].items() if "iOS" i
 print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
 xcrun simctl boot "$device" || true
 if [[ "${TAP_TESTS:-}" = 1 ]]; then
+    status=0
     xcodebuild -project EnjoyMovie.xcodeproj -scheme ShelfTests -configuration Debug \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath DerivedData \
-      -parallel-testing-enabled NO -resultBundlePath Taps.xcresult test
+      -parallel-testing-enabled NO -resultBundlePath Taps.xcresult test || status=$?
     xcrun xcresulttool export attachments --path Taps.xcresult --output-path "$screens"
-    exit
+    exit "$status"
 fi
 xcodebuild -quiet -project EnjoyMovie.xcodeproj -scheme EnjoyMovie -configuration Debug \
   -destination "platform=iOS Simulator,id=$device" -derivedDataPath DerivedData build

@@ -20,7 +20,7 @@ import XCTest
     }
 
     private func choose(_ label: String, y: CGFloat = 0.5) {
-        let button = app.buttons[label].firstMatch
+        let button = app.buttons["filter." + label].firstMatch
         touch(button, y: y)
         XCTAssertTrue(button.isSelected, "Filter did not change: " + label)
         XCTAssertFalse(app.buttons["更多播放选项"].exists)
@@ -31,7 +31,7 @@ import XCTest
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["SHELF_TAPS"] = "1"
         app.launch()
-        XCTAssertTrue(app.buttons["国产"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["filter.国产"].waitForExistence(timeout: 20))
         // Wait for the portrait test pattern to fill the wide feature slot.
         Thread.sleep(forTimeInterval: 1)
         capture("Series")
@@ -44,7 +44,7 @@ import XCTest
         }
         choose("全部")
         // The same x coordinate inside the card should still open the player.
-        let region = app.buttons["国产"].frame
+        let region = app.buttons["filter.国产"].frame
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: region.midX, dy: region.maxY + 65)).tap()
         XCTAssertTrue(app.buttons["更多播放选项"].waitForExistence(timeout: 6))
@@ -55,6 +55,7 @@ import XCTest
         choose("动作", y: 0.8)
         touch(app.buttons["我的收藏"].firstMatch)
         choose("剧集")
+        XCTAssertTrue(app.buttons["我的收藏"].firstMatch.isSelected)
         choose("全部")
         touch(app.buttons["历史"].firstMatch)
         touch(app.buttons["管理"].firstMatch)

@@ -29,6 +29,13 @@ entry.write_text(source.replace(anchor, '''if ProcessInfo.processInfo.environmen
     }
     ''' + anchor))
 
+# The favorites filter and the bottom tab both have the label 剧集.
+browse = work / "EnjoyMovie/Browse.swift"
+source = browse.read_text()
+anchor = ".accessibilityAddTraits(filter == f ? .isSelected : [])"
+assert source.count(anchor) == 1
+browse.write_text(source.replace(anchor, anchor + '.accessibilityIdentifier("filter." + f)'))
+
 pbx = project / "project.pbxproj"
 s = pbx.read_text()
 for key, suffix in [("targets = (A00000000000000000000005", "01"),
