@@ -1,0 +1,88 @@
+"""Create a simulator-only test target without signing or shipping fixtures."""
+from pathlib import Path
+from shutil import copy
+import sys
+
+work = Path(sys.argv[1])
+project = work / "EnjoyMovie.xcodeproj"
+tests = work / "ShelfTests"
+tests.mkdir()
+copy(Path(__file__).with_name("ShelfTaps.swift"), tests)
+
+# Keep the release project and the regular gallery unchanged.
+entry = work / "EnjoyMovie/EnjoyMovieApp.swift"
+source = entry.read_text()
+anchor = "let folder = URL.documentsDirectory"
+assert anchor in source
+entry.write_text(source.replace(anchor, '''if ProcessInfo.processInfo.environment["SHELF_TAPS"] == "1" {
+        let session = Gallery.make("series")
+        session.catalog.add([
+            Film(["name":"样片甲", "kind":"剧集", "country":"国产", "pic":"art/5.webp"]),
+            Film(["name":"样片乙", "kind":"剧集", "country":"日韩", "pic":"art/6.webp"])
+        ])
+        for film in Film.classics.prefix(4) {
+            session.profile.set(film, "fav", film.card, session.now)
+            session.profile.set(film, "recent", film.card, session.now)
+        }
+        app = session
+        return
+    }
+    ''' + anchor))
+
+pbx = project / "project.pbxproj"
+s = pbx.read_text()
+for key, suffix in [("targets = (A00000000000000000000005", "01"),
+                    ("children = (A00000000000000000000006", "02"),
+                    ("children = (A00000000000000000000007", "03")]:
+    assert s.count(key) == 1
+    s = s.replace(key, key + ",B000000000000000000000" + suffix)
+objects = """
+  B00000000000000000000001 = {
+   isa = PBXNativeTarget;
+   buildConfigurationList = B00000000000000000000004;
+   buildPhases = (B00000000000000000000005,B00000000000000000000006);
+   buildRules = ();
+   dependencies = (B00000000000000000000007);
+   fileSystemSynchronizedGroups = (B00000000000000000000002);
+   name = ShelfTests;
+   productName = ShelfTests;
+   productReference = B00000000000000000000003;
+   productType = "com.apple.product-type.bundle.ui-testing";
+  };
+  B00000000000000000000002 = { isa = PBXFileSystemSynchronizedRootGroup; path = ShelfTests; sourceTree = "<group>"; };
+  B00000000000000000000003 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ShelfTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+  B00000000000000000000004 = { isa = XCConfigurationList; buildConfigurations = (B00000000000000000000008,B00000000000000000000009); defaultConfigurationName = Debug; };
+  B00000000000000000000005 = { isa = PBXSourcesBuildPhase; files = (); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; };
+  B00000000000000000000006 = { isa = PBXFrameworksBuildPhase; files = (); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; };
+  B00000000000000000000007 = { isa = PBXTargetDependency; target = A00000000000000000000005; };
+"""
+for i, config in enumerate(["Debug", "Release"], 8):
+    objects += f"""
+  B0000000000000000000000{i} = {{ isa = XCBuildConfiguration; name = {config}; buildSettings = {{
+    GENERATE_INFOPLIST_FILE = YES;
+    PRODUCT_BUNDLE_IDENTIFIER = app.enjoymovie.ios.ShelfTests;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = "1,2";
+    TEST_TARGET_NAME = EnjoyMovie;
+  }}; }};
+"""
+pbx.write_text(s.replace("objects = {", "objects = {" + objects))
+schemes = project / "xcshareddata/xcschemes"
+schemes.mkdir(exist_ok=True, parents=True)
+app = '<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000005" BuildableName="EnjoyMovie.app" BlueprintName="EnjoyMovie" ReferencedContainer="container:EnjoyMovie.xcodeproj"/>'
+test = '<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B00000000000000000000001" BuildableName="ShelfTests.xctest" BlueprintName="ShelfTests" ReferencedContainer="container:EnjoyMovie.xcodeproj"/>'
+(schemes/"ShelfTests.xcscheme").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7">
+ <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+  <BuildActionEntries>
+   <BuildActionEntry buildForTesting="YES" buildForRunning="YES">{app}</BuildActionEntry>
+   <BuildActionEntry buildForTesting="YES">{test}</BuildActionEntry>
+  </BuildActionEntries>
+ </BuildAction>
+ <TestAction buildConfiguration="Debug" shouldUseLaunchSchemeArgsEnv="YES">
+  <Testables><TestableReference skipped="NO">{test}</TestableReference></Testables>
+  <MacroExpansion>{app}</MacroExpansion>
+ </TestAction>
+</Scheme>
+""")

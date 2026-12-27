@@ -345,12 +345,12 @@ struct Settings: View {
                 HStack(spacing: 12) {
                     if let photo {
                         Image(uiImage: photo).resizable().scaledToFill().frame(width: 64, height: 64).clipShape(
-                            Circle())
+                            Circle()).allowsHitTesting(false)
                     } else {
                         Avatar(size: 64, defaultOnly: removeAvatar)
                     }
                     Text("更换头像")
-                }
+                }.contentShape(Rectangle())
             }.task(id: selection) {
                 guard let selection else { return }
                 guard let data = try? await selection.loadTransferable(type: Data.self), data.count <= 10 * 1024 * 1024,

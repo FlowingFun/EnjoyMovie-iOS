@@ -10,6 +10,7 @@ cp scripts/gallery/pages.txt "$work/EnjoyMovie/"
 printf 'startup-tide\nlogin-tide\npaused\npress\n' >> "$work/EnjoyMovie/pages.txt"
 python3 scripts/gallery/prepare.py "$work"
 python3 scripts/gallery/scenes.py "$work/EnjoyMovie"
+if [[ "${TAP_TESTS:-}" = 1 ]]; then python3 scripts/taps/prepare.py "$work"; fi
 cd "$work"
 if [[ "${PREPARE_ONLY:-}" = 1 ]]; then swiftc -parse EnjoyMovie/*.swift; exit; fi
 device=$(xcrun simctl list devices available -j | python3 -c '
@@ -17,6 +18,13 @@ import json,sys
 phones=[d for family,items in json.load(sys.stdin)["devices"].items() if "iOS" in family for d in items if d["name"].startswith("iPhone")]
 print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
 xcrun simctl boot "$device" || true
+if [[ "${TAP_TESTS:-}" = 1 ]]; then
+    xcodebuild -project EnjoyMovie.xcodeproj -scheme ShelfTests -configuration Debug \
+      -destination "platform=iOS Simulator,id=$device" -derivedDataPath DerivedData \
+      -parallel-testing-enabled NO -resultBundlePath Taps.xcresult test
+    xcrun xcresulttool export attachments --path Taps.xcresult --output-path "$screens"
+    exit
+fi
 xcodebuild -quiet -project EnjoyMovie.xcodeproj -scheme EnjoyMovie -configuration Debug \
   -destination "platform=iOS Simulator,id=$device" -derivedDataPath DerivedData build
 xcrun simctl bootstatus "$device" -b

@@ -259,7 +259,8 @@ struct FeatureStrip: View {
                 }.foregroundStyle(.white).padding(19)
             }.frame(height: min(315, width * 0.54)).clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
-        }.contextMenu {
+                .contentShape(RoundedRectangle(cornerRadius: 24))
+        }.contentShape(RoundedRectangle(cornerRadius: 24)).contextMenu {
             Button("详情") { app.details = film }
             Button(app.profile.saved(film) ? "取消收藏" : "收藏") { app.favorite(film) }
         }

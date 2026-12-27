@@ -287,37 +287,44 @@ struct Artwork: View {
                 colors: [Color(hue: hue, saturation: 0.42, brightness: 0.36), .base],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
         ).overlay {
-            if fit { Color.black }
-            if let image, !fit && focalY == 0.5 {
-                Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
-            } else if let image {
-                GeometryReader { geometry in
-                    let rect = geometry.size
-                    let sx = rect.width / max(1, image.size.width)
-                    let sy = rect.height / max(1, image.size.height)
-                    let scale = fit ? min(sx, sy) : max(sx, sy)
-                    let w = image.size.width * scale
-                    let h = image.size.height * scale
-                    Image(uiImage: image).resizable().interpolation(.high).frame(width: w, height: h)
-                        .offset(x: (rect.width - w) * 0.5, y: (rect.height - h) * focalY)
-                }
-            } else if !large {
-                Image(systemName: "film").font(.title2.weight(.thin)).foregroundStyle(.white.opacity(0.38))
-            }
-        }.clipped().accessibilityHidden(true)
-            .task(id: paths + [base?.absoluteString ?? "", String(pixels)]) {
-                image = nil
-                var seen = Set<String>()
-                for path in paths where seen.insert(path).inserted {
-                    guard !Task.isCancelled, path.hasPrefix("art/") || path.hasPrefix("https://"),
-                        let url = URL(string: path, relativeTo: base)?.absoluteURL, url.scheme == "https"
-                    else { continue }
-                    if let result = await ArtworkCache.shared.load(url, pixels: pixels) {
-                        if !Task.isCancelled { image = result }
-                        return
-                    }
+            artworkLayer.allowsHitTesting(false)
+        }
+        // Fill-mode artwork can extend beyond the crop. Only the layout
+        // rectangle participates in a parent button's tap or long press.
+        .clipped().contentShape(Rectangle()).accessibilityHidden(true)
+        .task(id: paths + [base?.absoluteString ?? "", String(pixels)]) {
+            image = nil
+            var seen = Set<String>()
+            for path in paths where seen.insert(path).inserted {
+                guard !Task.isCancelled, path.hasPrefix("art/") || path.hasPrefix("https://"),
+                    let url = URL(string: path, relativeTo: base)?.absoluteURL, url.scheme == "https"
+                else { continue }
+                if let result = await ArtworkCache.shared.load(url, pixels: pixels) {
+                    if !Task.isCancelled { image = result }
+                    return
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var artworkLayer: some View {
+        if fit { Color.black }
+        if let image, !fit && focalY == 0.5 {
+            Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
+        } else if let image {
+            GeometryReader { geometry in
+                let rect = geometry.size
+                let sx = rect.width / max(1, image.size.width)
+                let sy = rect.height / max(1, image.size.height)
+                let scale = fit ? min(sx, sy) : max(sx, sy)
+                let w = image.size.width * scale
+                let h = image.size.height * scale
+                Image(uiImage: image).resizable().interpolation(.high).frame(width: w, height: h)
+                    .offset(x: (rect.width - w) * 0.5, y: (rect.height - h) * focalY)
+            }
+        } else if !large {
+            Image(systemName: "film").font(.title2.weight(.thin)).foregroundStyle(.white.opacity(0.38))
+        }
     }
 }
 

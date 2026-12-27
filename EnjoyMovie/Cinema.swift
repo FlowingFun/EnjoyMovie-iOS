@@ -41,8 +41,9 @@ struct Cinema: View {
                 }
                 if let film = app.details {
                     FilmInfo(film: film, top: geo.safeAreaInsets.top).id(film.id)
-                    AccountButton()
-                } else if wide || app.tab == 5 {
+                        .allowsHitTesting(app.playing == nil).accessibilityHidden(app.playing != nil)
+                    if app.playing == nil { AccountButton() }
+                } else if app.playing == nil && (wide || app.tab == 5) {
                     AccountButton(search: app.tab == 5)
                 }
                 if let current = app.playing {
@@ -287,7 +288,7 @@ struct Spotlight: View {
                                 .init(color: .base.opacity(0.74), location: 0.85),
                                 .init(color: .base, location: 1),
                             ], startPoint: .top, endPoint: .bottom)
-                    }.frame(height: canvas).offset(y: -topInset)
+                    }.frame(height: canvas).offset(y: -topInset).allowsHitTesting(false)
                 }.animation(reduce ? nil : .easeInOut(duration: 0.55), value: index)
             }
             .contentShape(Rectangle())
@@ -463,8 +464,8 @@ struct Tile: View {
                     )
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.68)).lineLimit(1).frame(height: 18)
                 }
-            }
-        }.contextMenu {
+            }.contentShape(Rectangle())
+        }.contentShape(Rectangle()).contextMenu {
             Button("详情") { app.details = film }
             Button(app.profile.saved(film) ? "取消收藏" : "收藏") { app.favorite(film) }
         }
