@@ -19,11 +19,18 @@ import XCTest
         app.coordinate(withNormalizedOffset: .zero).withOffset(point).tap()
     }
 
+    private var shelf = "剧集"
+
+    private func switchTo(_ title: String) {
+        let tab = app.buttons["tab." + title].firstMatch
+        touch(tab)
+        XCTAssertTrue(tab.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        shelf = title
+    }
+
     private func choose(_ label: String, y: CGFloat = 0.5) {
-        let button = app.buttons["filter." + label].firstMatch
+        let button = app.buttons[shelf + ".filter." + label].firstMatch
         touch(button, y: y)
-        // Replacing an empty shelf with a grid can publish the new selection
-        // one accessibility snapshot after the coordinate tap returns.
         XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 12), "Filter did not change: " + label)
         XCTAssertFalse(app.buttons["更多播放选项"].exists)
     }
@@ -33,7 +40,7 @@ import XCTest
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["SHELF_TAPS"] = "1"
         app.launch()
-        XCTAssertTrue(app.buttons["filter.国产"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["剧集.filter.国产"].waitForExistence(timeout: 20))
         // Wait for the portrait test pattern to fill the wide feature slot.
         Thread.sleep(forTimeInterval: 1)
         capture("Series")
@@ -46,22 +53,22 @@ import XCTest
         }
         choose("全部")
         // The same x coordinate inside the card should still open the player.
-        let region = app.buttons["filter.国产"].frame
+        let region = app.buttons["剧集.filter.国产"].frame
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: region.midX, dy: region.maxY + 65)).tap()
         XCTAssertTrue(app.buttons["更多播放选项"].waitForExistence(timeout: 6))
         touch(app.buttons["返回"].firstMatch)
-        touch(app.buttons["电影"].firstMatch)
+        switchTo("电影")
         choose("剧情")
         choose("全部")
         choose("动作", y: 0.8)
-        touch(app.buttons["我的收藏"].firstMatch)
+        switchTo("我的收藏")
         choose("剧集")
-        XCTAssertTrue(app.buttons["我的收藏"].firstMatch.isSelected)
+        XCTAssertTrue(app.buttons["tab.我的收藏"].firstMatch.isSelected)
         choose("全部")
         XCTAssertTrue(app.staticTexts["4 部"].waitForExistence(timeout: 8))
         capture("Favorites")
-        touch(app.buttons["历史"].firstMatch)
+        switchTo("历史")
         touch(app.buttons["管理"].firstMatch)
         XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["更多播放选项"].exists)

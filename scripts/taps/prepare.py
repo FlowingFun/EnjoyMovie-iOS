@@ -34,7 +34,15 @@ browse = work / "EnjoyMovie/Browse.swift"
 source = browse.read_text()
 anchor = ".accessibilityAddTraits(filter == f ? .isSelected : [])"
 assert source.count(anchor) == 1
-browse.write_text(source.replace(anchor, anchor + '.accessibilityIdentifier("filter." + f)'))
+browse.write_text(source.replace(anchor, anchor + '.accessibilityIdentifier(title + ".filter." + f)'))
+
+# Navigating keeps each scroll tree alive, including identically named
+# controls that XCTest can query even when that page cannot receive a tap.
+cinema = work / "EnjoyMovie/Cinema.swift"
+source = cinema.read_text()
+anchor = ".accessibilityLabel(tabs[index])"
+assert source.count(anchor) == 1
+cinema.write_text(source.replace(anchor, anchor + '.accessibilityIdentifier("tab." + tabs[index])'))
 
 pbx = project / "project.pbxproj"
 s = pbx.read_text()
