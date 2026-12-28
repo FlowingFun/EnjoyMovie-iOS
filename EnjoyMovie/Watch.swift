@@ -3,11 +3,19 @@ import CryptoKit
 import Network
 import SwiftUI
 
+// Use the player's own scene. Other app windows must not rotate with it.
+@MainActor final class PlaybackWindow {
+    weak var controller: AVPlayerViewController?
+    var scene: UIWindowScene? { controller?.viewIfLoaded?.window?.windowScene }
+}
+
 struct PlayerSurface: UIViewControllerRepresentable {
     let fill: Bool
     let player: AVPlayer
+    let window: PlaybackWindow
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let view = AVPlayerViewController()
+        window.controller = view
         view.showsPlaybackControls = false
         view.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         view.player = player
@@ -581,6 +589,46 @@ struct Watch: View {
     @State private var related = [Film]()
     @GestureState private var offset: CGFloat = 0
     @Binding var full: Bool
+    @State private var window = PlaybackWindow()
+    @State private var restorePortrait = false
+    @State private var rotatingToLandscape: Bool?
+
+    private func switchMode(_ enabled: Bool) {
+        guard full != enabled, rotatingToLandscape == nil else { return }
+        let scene = window.scene
+        if enabled {
+            restorePortrait = UIDevice.current.userInterfaceIdiom == .phone &&
+                scene?.interfaceOrientation.isPortrait == true
+        }
+        let rotate = restorePortrait && scene?.interfaceOrientation.isLandscape == !enabled
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            fill = false
+            visible = true
+            if rotate { rotatingToLandscape = enabled }
+            // On exit keep the video full size until the portrait layout arrives.
+            if enabled || !rotate { full = enabled }
+        }
+        if !enabled { restorePortrait = false }
+        if rotate {
+            scene?.requestGeometryUpdate(.iOS(interfaceOrientations: enabled ? .landscape : .portrait)) { _ in
+                Task { @MainActor in finishRotation(enabled) }
+            }
+        }
+    }
+
+    private func finishRotation(_ target: Bool) {
+        guard rotatingToLandscape == target else { return }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            full = target
+            rotatingToLandscape = nil
+            visible = true
+        }
+    }
+
     private var identity: some View {
         let saved = app.profile.saved(film)
         return HStack(spacing: 12) {
@@ -640,15 +688,15 @@ struct Watch: View {
     var body: some View {
         GeometryReader { geo in
             let landscape = geo.size.width > geo.size.height
-            let immersive = full && landscape
-            let edges = immersive ? geo.safeAreaInsets : EdgeInsets()
-            let hasBar = model.error.isEmpty && (!full || visible || model.paused || model.finished)
-            let reserve: CGFloat = !immersive && hasBar ? 44 : 0
+            let edges = full ? geo.safeAreaInsets : EdgeInsets()
+            let reserve: CGFloat = !full && model.error.isEmpty ? 44 : 0
             let inline = min(geo.size.width * 9 / 16, geo.size.height * 0.62)
-            let height = full ? geo.size.height - reserve : cinema ? geo.size.height * 0.674 - reserve : inline
+            let height = full ? geo.size.height : cinema ? geo.size.height * 0.674 - reserve : inline
             VStack(spacing: 0) {
                 ZStack {
-                    PlayerSurface(fill: full && fill, player: model.player)
+                    PlayerSurface(fill: full && fill, player: model.player, window: window)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .allowsHitTesting(false)
                     if model.busy || !model.error.isEmpty {
                         Artwork(film: film, wide: true, large: true)
                             .overlay(LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.64)],
@@ -679,26 +727,39 @@ struct Watch: View {
                 .padding(.bottom, reserve)
                 .overlay {
                     if model.error.isEmpty {
-                        Transport(model: model, film: film, fill: $fill, cinema: $cinema, full: $full,
-                            visible: $visible, hasBar: hasBar, landscape: landscape, edges: edges)
+                        Transport(model: model, film: film, fill: $fill, cinema: $cinema,
+                            full: Binding(get: { full }, set: switchMode),
+                            visible: $visible, landscape: landscape, edges: edges)
+                            .opacity(rotatingToLandscape == nil ? 1 : 0)
+                            .allowsHitTesting(rotatingToLandscape == nil)
+                            .accessibilityHidden(rotatingToLandscape != nil)
                     }
                 }
                 .overlay(alignment: .topLeading) {
                     if !model.error.isEmpty {
                         Button {
-                            if full { full = false } else { app.playing = nil }
+                            if full { switchMode(false) } else { app.playing = nil }
                         } label: {
                             Image(systemName: "chevron.left").frame(width: 48, height: 48)
                         }
                     }
                 }
                 if !full { info }
-            }.frame(width: geo.size.width, height: geo.size.height)
+            }.frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .onChange(of: landscape) { _, wide in
+                fill = false
+                finishRotation(wide)
+            }
         }
         .background {
             if full { Color.black.ignoresSafeArea() } else { CinemaLight() }
         }
-        .onChange(of: full) { _, enabled in if !enabled { fill = false } }
+        .task(id: rotatingToLandscape) {
+            guard let target = rotatingToLandscape else { return }
+            // A system orientation restriction must never leave controls hidden.
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            finishRotation(target)
+        }
         .statusBarHidden(full)
         .persistentSystemOverlays(full ? .hidden : .automatic)
         .offset(x: offset)
@@ -712,6 +773,7 @@ struct Watch: View {
                             app.playing = nil
                         }
                     })
+                    .padding(.top, 60)
             }
         }
         .task(id: app.catalog.revision) {
@@ -734,7 +796,10 @@ struct Watch: View {
             if let item = note.object as? AVPlayerItem, item === model.player.currentItem { model.failed() }
         }
         .onChange(of: phase) { _, new in if new != .active { model.save() } }
-        .onDisappear { model.stop() }
+        .onDisappear {
+            if restorePortrait { window.scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+            model.stop()
+        }
     }
 }
 

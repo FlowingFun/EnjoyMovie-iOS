@@ -43,7 +43,7 @@ browse.write_text(source.replace(anchor, anchor + '.accessibilityIdentifier(titl
 # Navigating keeps each scroll tree alive, including identically named
 # controls that XCTest can query even when that page cannot receive a tap.
 cinema = work / "EnjoyMovie/Cinema.swift"
-source = cinema.read_text().replace("@State private var full = false", '@State private var full = ProcessInfo.processInfo.environment["LANDSCAPE_TEST"] == "1"')
+source = cinema.read_text()
 anchor = ".accessibilityLabel(tabs[index])"
 assert source.count(anchor) == 1
 cinema.write_text(source.replace(anchor, anchor + '.accessibilityIdentifier("tab." + tabs[index])'))

@@ -19,7 +19,6 @@ struct Transport: View {
     @Binding var cinema: Bool
     @Binding var full: Bool
     @Binding var visible: Bool
-    let hasBar: Bool
     let landscape: Bool
     let edges: EdgeInsets
     // The video extends under the sensor and home indicator. Extend only
@@ -50,8 +49,7 @@ struct Transport: View {
     @State private var subtitles: AVMediaSelectionGroup?
     @State private var nearEnd = false
     private var player: AVPlayer { model.player }
-    private var immersive: Bool { full && landscape }
-    private var controls: Bool { !locked && (visible || (!immersive && paused) || preview != nil || model.busy || !model.error.isEmpty) }
+    private var controls: Bool { !locked && (visible || (!full && paused) || preview != nil || model.busy || !model.error.isEmpty) }
     private func show(_ delay: TimeInterval = 4) {
         visible = true
         hideAt = Date().addingTimeInterval(delay)
@@ -96,7 +94,7 @@ struct Transport: View {
         let length = item.duration.seconds
         let ending = length.isFinite && length > 0 && position >= length - min(length * 0.05, 15)
         if nearEnd != ending { nearEnd = ending }
-        guard preview == nil, controls || (!immersive && hasBar) else { return }
+        guard preview == nil, controls || !full else { return }
         let total = length.isFinite ? max(0, length) : 0
         if duration != total { duration = total }
         time = max(0, position)
@@ -136,10 +134,10 @@ struct Transport: View {
     var body: some View {
         VStack(spacing: 0) {
             picture.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !immersive && hasBar && !locked { bottom }
+            if !full && !locked { bottom }
         }
         .overlay(alignment: .bottom) {
-            if immersive && controls {
+            if full && controls {
                 bottom.background(alignment: .bottom) {
                     LinearGradient(colors: [.clear, .black.opacity(0.76)], startPoint: .top, endPoint: .bottom)
                         .frame(height: 92 + edges.bottom)
@@ -161,10 +159,7 @@ struct Transport: View {
         }, including: full && !locked ? .all : .subviews)
         .padding(overhang)
         .foregroundStyle(.white)
-        .onChange(of: full) { _, enabled in
-            if !enabled { locked = false; dim = 0; stopBoost() }
-        }
-        .onChange(of: immersive) { _, _ in
+        .onChange(of: full) { _, _ in
             stopBoost()
             slideTarget = nil
             locked = false
@@ -288,7 +283,7 @@ struct Transport: View {
                 .allowsHitTesting(controls && preview == nil).accessibilityHidden(!controls)
             if controls {
                 if !model.busy && !model.buffering && preview == nil && model.error.isEmpty {
-                    HStack(spacing: immersive ? 64 : 30) {
+                    HStack(spacing: full && landscape ? 64 : 30) {
                         Button {
                             jump(-skip)
                         } label: {
@@ -338,7 +333,7 @@ struct Transport: View {
             Button {
                 if full { full = false } else if cinema { cinema = false } else { app.playing = nil }
             } label: {
-                Image(systemName: "chevron.left").frame(width: 45, height: 45).glassPanel()
+                Image(systemName: "chevron.left").frame(width: 45, height: 45).glassPanel().contentShape(Rectangle())
             }.accessibilityLabel("返回")
             if full {
                 let episode = model.routes.episodes.count > 1 ? model.active?.label : nil
@@ -424,7 +419,7 @@ struct Transport: View {
             } else {
                 Spacer(minLength: 0)
             }
-            if immersive && model.routes.episodes.count > 1 {
+            if full && landscape && model.routes.episodes.count > 1 {
                 Menu {
                     ForEach(model.routes.episodes, id: \.self) { ep in
                         let name = model.routes.issues[ep]?.name ?? model.routes.groups[ep]?.first?.label ?? ""
@@ -443,18 +438,22 @@ struct Transport: View {
                         .font(.body).frame(width: 44, height: 44)
                 }.accessibilityLabel(muted ? "取消静音" : "静音").keyboardShortcut("m", modifiers: [])
             }
-            Button {
-                full.toggle()
-                show()
-            } label: {
-                Image(systemName: full ? "arrow.down.right.and.arrow.up.left" : "viewfinder")
-                    .font(.body).frame(width: 44, height: 44)
+            if full {
+                Button { full = false } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.body).frame(width: 44, height: 44).contentShape(Rectangle())
+                }.keyboardShortcut("f", modifiers: []).accessibilityLabel("退出全屏")
+            } else {
+                Button { full = true } label: {
+                    Image(systemName: "viewfinder")
+                        .font(.body).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .contextMenu { Button(cinema ? "退出影院模式" : "影院模式") { cinema.toggle() } }
+                .keyboardShortcut("f", modifiers: []).accessibilityLabel("全屏")
             }
-            .contextMenu { if !full { Button(cinema ? "退出影院模式" : "影院模式") { cinema.toggle() } } }
-            .keyboardShortcut("f", modifiers: []).accessibilityLabel(full ? "退出全屏" : "全屏")
         }
         .font(.system(size: 11, weight: .medium).monospacedDigit()).lineLimit(1)
-        .padding(.leading, 16).padding(.trailing, 6).frame(height: 44).background(immersive ? Color.clear : Color.black)
+        .padding(.leading, 16).padding(.trailing, 6).frame(height: 44).background(full ? Color.clear : Color.black)
     }
     func tracks(_ title: String, _ group: AVMediaSelectionGroup) -> some View {
         Menu(title, systemImage: title == "字幕" ? "captions.bubble" : "waveform") {

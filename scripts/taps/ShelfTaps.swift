@@ -40,14 +40,31 @@ import XCTest
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["LANDSCAPE_TEST"] = "1"
         defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
         app.launch()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        let enter = app.buttons["全屏"].firstMatch
+        let exit = app.buttons["退出全屏"].firstMatch
+        let back = app.buttons["返回"].firstMatch
+        XCTAssertTrue(enter.waitForExistence(timeout: 20))
+        capture("Inline")
+        touch(enter)
         let mute = app.buttons["静音"].firstMatch
         XCTAssertTrue(mute.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
         let timeline = app.descendants(matching: .any)["播放进度"].firstMatch
         let initial = timeline.value as? String
+        XCTAssertTrue(exit.waitForExistence(timeout: 6))
+        XCTAssertGreaterThan(exit.frame.midX, 500)
         capture("Landscape")
+        touch(back)
+        XCTAssertTrue(enter.waitForExistence(timeout: 8))
+        XCTAssertLessThan(enter.frame.midX, 500)
+        capture("BackExit")
+        touch(enter)
+        XCTAssertTrue(mute.waitForExistence(timeout: 8))
+        Thread.sleep(forTimeInterval: 1)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1)
         let blank = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.38))
         blank.tap()
         XCTAssertTrue(mute.waitForNonExistence(timeout: 6))
@@ -72,6 +89,13 @@ import XCTest
         XCUIDevice.shared.orientation = .landscapeRight
         Thread.sleep(forTimeInterval: 1)
         capture("Reverse")
+        touch(exit)
+        XCTAssertTrue(enter.waitForExistence(timeout: 8))
+        XCTAssertLessThan(enter.frame.midX, 500)
+        XCTAssertEqual(timeline.value as? String, initial)
+        capture("ButtonExit")
+        touch(back)
+        XCTAssertTrue(enter.waitForNonExistence(timeout: 8))
     }
 
     func testShelfBoundaries() {
