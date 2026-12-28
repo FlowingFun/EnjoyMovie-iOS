@@ -633,8 +633,11 @@ struct Watch: View {
     }
     var body: some View {
         GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            let immersive = full && landscape
+            let edges = immersive ? geo.safeAreaInsets : EdgeInsets()
             let hasBar = model.error.isEmpty && (!full || visible || model.paused || model.finished)
-            let reserve: CGFloat = hasBar ? 44 : 0
+            let reserve: CGFloat = !immersive && hasBar ? 44 : 0
             let inline = min(geo.size.width * 9 / 16, geo.size.height * 0.62)
             let height = full ? geo.size.height - reserve : cinema ? geo.size.height * 0.674 - reserve : inline
             VStack(spacing: 0) {
@@ -659,18 +662,25 @@ struct Watch: View {
                             }
                         }.padding(.horizontal, 46)
                     }
-                }.frame(height: max(1, height))
+                }
+                // Only the video extends below the sensor and home indicator.
+                // Showing controls must not resize or move the player layer.
+                .frame(width: geo.size.width + edges.leading + edges.trailing,
+                       height: max(1, height + edges.top + edges.bottom))
+                .clipped()
+                .padding(EdgeInsets(top: -edges.top, leading: -edges.leading,
+                                    bottom: -edges.bottom, trailing: -edges.trailing))
                 .padding(.bottom, reserve)
                 .overlay {
                     if model.error.isEmpty {
                         Transport(model: model, film: film, cinema: $cinema, full: $full,
-                            visible: $visible, hasBar: hasBar, landscape: geo.size.width > geo.size.height)
+                            visible: $visible, hasBar: hasBar, landscape: landscape)
                     }
                 }
                 .overlay(alignment: .topLeading) {
                     if !model.error.isEmpty {
                         Button {
-                            app.playing = nil
+                            if full { full = false } else { app.playing = nil }
                         } label: {
                             Image(systemName: "chevron.left").frame(width: 48, height: 48)
                         }
@@ -679,8 +689,11 @@ struct Watch: View {
                 if !full { info }
             }.frame(width: geo.size.width, height: geo.size.height)
         }
-        .background { CinemaLight() }
+        .background {
+            if full { Color.black.ignoresSafeArea() } else { CinemaLight() }
+        }
         .statusBarHidden(full)
+        .persistentSystemOverlays(full ? .hidden : .automatic)
         .offset(x: offset)
         .overlay(alignment: .leading) {
             if !full {

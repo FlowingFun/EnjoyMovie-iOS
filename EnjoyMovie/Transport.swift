@@ -38,7 +38,8 @@ struct Transport: View {
     @State private var subtitles: AVMediaSelectionGroup?
     @State private var nearEnd = false
     private var player: AVPlayer { model.player }
-    private var controls: Bool { visible || paused || preview != nil || model.busy || !model.error.isEmpty }
+    private var immersive: Bool { full && landscape }
+    private var controls: Bool { visible || (!immersive && paused) || preview != nil || model.busy || !model.error.isEmpty }
     private func show(_ delay: TimeInterval = 4) {
         visible = true
         hideAt = Date().addingTimeInterval(delay)
@@ -83,7 +84,7 @@ struct Transport: View {
         let length = item.duration.seconds
         let ending = length.isFinite && length > 0 && position >= length - min(length * 0.05, 15)
         if nearEnd != ending { nearEnd = ending }
-        guard preview == nil, controls || hasBar else { return }
+        guard preview == nil, controls || (!immersive && hasBar) else { return }
         let total = length.isFinite ? max(0, length) : 0
         if duration != total { duration = total }
         time = max(0, position)
@@ -123,9 +124,18 @@ struct Transport: View {
     var body: some View {
         VStack(spacing: 0) {
             picture.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if hasBar { bottom }
+            if !immersive && hasBar { bottom }
+        }
+        .overlay(alignment: .bottom) {
+            if immersive && controls {
+                bottom.background(alignment: .bottom) {
+                    LinearGradient(colors: [.clear, .black.opacity(0.76)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 92).ignoresSafeArea(edges: [.horizontal, .bottom]).allowsHitTesting(false)
+                }
+            }
         }
         .foregroundStyle(.white)
+        .onChange(of: immersive) { _, _ in show() }
         .task(id: model.active?.url) {
             show(2)
             audio = nil
@@ -187,7 +197,7 @@ struct Transport: View {
                 .allowsHitTesting(controls && preview == nil).accessibilityHidden(!controls)
             if controls {
                 if !model.busy && !model.buffering && preview == nil && model.error.isEmpty {
-                    HStack(spacing: 30) {
+                    HStack(spacing: immersive ? 64 : 30) {
                         Button {
                             jump(-skip)
                         } label: {
@@ -208,7 +218,7 @@ struct Transport: View {
                                 Image(systemName: "goforward.\(step)").frame(width: 44, height: 44)
                             }.accessibilityLabel("快进 \(step) 秒").keyboardShortcut(.rightArrow, modifiers: [])
                         }
-                    }.font(.title2).shadow(radius: 4)
+                    }.font(.title2).shadow(color: .black.opacity(0.7), radius: 4)
                 }
             }
             if !feedback.isEmpty && preview == nil {
@@ -216,7 +226,7 @@ struct Transport: View {
                     .background(.black.opacity(0.62), in: Capsule()).allowsHitTesting(false)
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, full ? 60 : 14)
             }
-            if !controls && nearEnd, let next = model.next {
+            if !controls && !paused && nearEnd, let next = model.next {
                 Button { model.select(next) } label: { Text("下一集").padding(10).glassPanel(12) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, 10).padding(.trailing, 12)
@@ -238,9 +248,9 @@ struct Transport: View {
             if full {
                 let episode = model.routes.episodes.count > 1 ? model.active?.label : nil
                 Text([film.name, episode].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.subheadline.bold()).lineLimit(1)
+                    .font(.subheadline.bold()).lineLimit(1).truncationMode(.tail).layoutPriority(-1)
             }
-            Spacer()
+            Spacer(minLength: 0)
             if !full {
                 Button {
                     cinema.toggle()
@@ -325,7 +335,7 @@ struct Transport: View {
             .keyboardShortcut("f", modifiers: []).accessibilityLabel(full ? "退出全屏" : "全屏")
         }
         .font(.system(size: 11, weight: .medium).monospacedDigit()).lineLimit(1)
-        .padding(.leading, 16).padding(.trailing, 6).frame(height: 44).background(.black)
+        .padding(.leading, 16).padding(.trailing, 6).frame(height: 44).background(immersive ? Color.clear : Color.black)
     }
     func tracks(_ title: String, _ group: AVMediaSelectionGroup) -> some View {
         Menu(title, systemImage: title == "字幕" ? "captions.bubble" : "waveform") {
