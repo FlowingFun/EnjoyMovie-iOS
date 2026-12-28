@@ -112,7 +112,10 @@ source = watch.read_text()
 anchor = 'if Gallery.screen == "paused" || model.busy || !model.error.isEmpty {'
 assert anchor in source
 watch.write_text(source.replace(anchor, '''if Gallery.screen == "paused" && full {
-                        Color.black.overlay {
-                            Image("scene23").resizable().aspectRatio(16 / 9, contentMode: fill ? .fill : .fit)
-                        }.clipped()
+                        GeometryReader { proxy in
+                            Image(uiImage: UIImage(named: "scene23")!).resizable()
+                                .aspectRatio(contentMode: fill ? .fill : .fit)
+                                .frame(width: proxy.size.width, height: proxy.size.height)
+                                .clipped()
+                        }.background(.black)
                     } else ''' + anchor))

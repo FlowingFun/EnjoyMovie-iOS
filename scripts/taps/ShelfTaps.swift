@@ -57,7 +57,9 @@ import XCTest
         let menu = app.buttons["更多播放选项"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 6))
         XCTAssertEqual(menu.value as? String, "铺满屏幕")
-        app.pinch(withScale: 0.65, velocity: -1.5)
+        app.pinch(withScale: 0.5, velocity: -1.5)
+        Thread.sleep(forTimeInterval: 1)
+        capture("Restored")
         XCTAssertEqual(menu.value as? String, "完整画面")
         XCTAssertTrue(mute.waitForExistence(timeout: 6))
         touch(app.buttons["更多播放选项"].firstMatch)

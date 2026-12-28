@@ -680,7 +680,7 @@ struct Watch: View {
                 .overlay {
                     if model.error.isEmpty {
                         Transport(model: model, film: film, fill: $fill, cinema: $cinema, full: $full,
-                            visible: $visible, hasBar: hasBar, landscape: landscape)
+                            visible: $visible, hasBar: hasBar, landscape: landscape, edges: edges)
                     }
                 }
                 .overlay(alignment: .topLeading) {

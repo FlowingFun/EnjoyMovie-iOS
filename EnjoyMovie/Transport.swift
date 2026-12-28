@@ -21,6 +21,13 @@ struct Transport: View {
     @Binding var visible: Bool
     let hasBar: Bool
     let landscape: Bool
+    let edges: EdgeInsets
+    // The video extends under the sensor and home indicator. Extend only
+    // noninteractive shading to its edges, keeping tap targets in the safe area.
+    private var overhang: EdgeInsets {
+        EdgeInsets(top: -edges.top, leading: -edges.leading,
+                   bottom: -edges.bottom, trailing: -edges.trailing)
+    }
     @AppStorage("skipSeconds") private var step = 10
     private var skip: Double { Double(step) }
     @State private var hideAt = Date.distantFuture
@@ -135,10 +142,19 @@ struct Transport: View {
             if immersive && controls {
                 bottom.background(alignment: .bottom) {
                     LinearGradient(colors: [.clear, .black.opacity(0.76)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 92).ignoresSafeArea(edges: [.horizontal, .bottom]).allowsHitTesting(false)
+                        .frame(height: 92 + edges.bottom)
+                        .padding(EdgeInsets(top: 0, leading: -edges.leading, bottom: -edges.bottom, trailing: -edges.trailing))
+                        .allowsHitTesting(false)
                 }
             }
         }
+        // A finger can land on a visible button while the other touches the video.
+        // Observe both at their common ancestor, including the timeline.
+        .simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0.04).onChanged { value in
+            guard full, !locked else { return }
+            if value.magnification > 1.12 { setFill(true) }
+            if value.magnification < 0.88 { setFill(false) }
+        }, including: full && !locked ? .all : .subviews)
         .foregroundStyle(.white)
         .onChange(of: full) { _, enabled in
             if !enabled { locked = false; dim = 0; stopBoost() }
@@ -254,7 +270,7 @@ struct Transport: View {
                 PlaybackPad(tap: { if visible { visible = false } else { show() } },
                             doubleTap: { side in
                                 if side == 0 { toggle() } else { jump(Double(side) * skip) }
-                            }, fill: setFill, hold: hold, slide: slide)
+                            }, hold: hold, slide: slide)
             } else {
                 HStack(spacing: 0) {
                     forTap(-skip)
@@ -304,7 +320,7 @@ struct Transport: View {
                     .padding(.bottom, 10).padding(.trailing, 12)
             }
         }
-        .background(Color.black.opacity(dim).ignoresSafeArea().allowsHitTesting(false))
+        .background(Color.black.opacity(dim).padding(overhang).allowsHitTesting(false))
     }
     func forTap(_ seconds: Double) -> some View {
         Color.clear.contentShape(Rectangle())
@@ -335,7 +351,9 @@ struct Transport: View {
             AirPlayButton().frame(width: 45, height: 45).glassPanel()
             more
         }.padding(.horizontal, 12).padding(.top, 10).background(
-            LinearGradient(colors: [.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom))
+            LinearGradient(colors: [.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom)
+                .padding(EdgeInsets(top: -edges.top, leading: -edges.leading, bottom: 0, trailing: -edges.trailing))
+                .allowsHitTesting(false))
     }
     private func toggleMute() {
         muted.toggle()
@@ -463,7 +481,6 @@ private struct PlaybackPad: UIViewRepresentable {
     }
     let tap: () -> Void
     let doubleTap: (Int) -> Void
-    let fill: (Bool) -> Void
     let hold: (Bool) -> Void
     let slide: (Motion) -> Void
 
@@ -487,8 +504,7 @@ private struct PlaybackPad: UIViewRepresentable {
             press.minimumPressDuration = 0.45
             let pan = UIPanGestureRecognizer(target: self, action: #selector(sliding))
             pan.maximumNumberOfTouches = 1
-            let pinch = UIPinchGestureRecognizer(target: self, action: #selector(zooming))
-            for gesture in [single, twice, press, pan, pinch] as [UIGestureRecognizer] {
+            for gesture in [single, twice, press, pan] as [UIGestureRecognizer] {
                 addGestureRecognizer(gesture)
             }
         }
@@ -501,11 +517,6 @@ private struct PlaybackPad: UIViewRepresentable {
         @objc private func pressing(_ sender: UILongPressGestureRecognizer) {
             if sender.state == .began { actions.hold(true) }
             if sender.state == .ended || sender.state == .failed || sender.state == .cancelled { actions.hold(false) }
-        }
-        @objc private func zooming(_ sender: UIPinchGestureRecognizer) {
-            guard sender.state == .changed || sender.state == .ended else { return }
-            if sender.scale > 1.12 { actions.fill(true) }
-            if sender.scale < 0.88 { actions.fill(false) }
         }
         @objc private func sliding(_ sender: UIPanGestureRecognizer) {
             let delta = sender.translation(in: self)

@@ -19,6 +19,7 @@ phones=[d for family,items in json.load(sys.stdin)["devices"].items() if "iOS" i
 print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
 xcrun simctl boot "$device" || true
 if [[ "${TAP_TESTS:-}" = 1 ]]; then
+    xcrun simctl bootstatus "$device" -b
     status=0
     xcodebuild -project EnjoyMovie.xcodeproj -scheme ShelfTests -configuration Debug \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath DerivedData \
