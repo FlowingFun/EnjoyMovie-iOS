@@ -119,3 +119,32 @@ watch.write_text(source.replace(anchor, '''if Gallery.screen == "paused" && full
                                 .clipped()
                         }.background(.black)
                     } else ''' + anchor))
+
+# Silent, synthetic H.264 grid. Exercise the actual queue, time observer and
+# transport actions without streaming or shipping a test asset in the release.
+copy(Path(__file__).with_name("grid.mp4"), work / "EnjoyMovie")
+anchor = "let folder = URL.documentsDirectory"
+assert anchor in entry.read_text()
+entry.write_text(entry.read_text().replace(anchor, '''if ProcessInfo.processInfo.environment["PLAYER_TEST"] == "1" {
+        app = Gallery.make("episodes")
+        Gallery.screen = "local-player"
+        return
+    }
+    ''' + anchor))
+source = watch.read_text()
+assert "Gallery.simulate(model,film)" in source
+source = source.replace("private weak var session: Session?", "weak var session: Session?")
+source = source.replace("Gallery.simulate(model,film)", '''Gallery.simulate(model,film)
+            if Gallery.screen == "local-player" {
+                model.session = app
+                model.choose()
+            }''')
+source = source.replace("AVURLAsset(url: stream.url)", 'AVURLAsset(url: Bundle.main.url(forResource: "grid", withExtension: "mp4")!)')
+source = source.replace("var allowed: Bool {", "var allowed: Bool { if Gallery.screen == \"local-player\" { return false };")
+watch.write_text(source)
+# Coordinate dispatch on shared simulators can outlast the auto-hide timeout.
+transport = work / "EnjoyMovie/Transport.swift"
+transport.write_text(transport.read_text().replace("hideAt = Date().addingTimeInterval(delay)",
+    'hideAt = Date().addingTimeInterval(Gallery.screen == "local-player" ? 90 : delay)'))
+session = work / "EnjoyMovie/Session.swift"
+session.write_text(session.read_text().replace("func persist() {", 'func persist() { if Gallery.screen == "local-player" { return }'))

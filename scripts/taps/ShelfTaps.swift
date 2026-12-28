@@ -98,6 +98,70 @@ import XCTest
         XCTAssertTrue(enter.waitForNonExistence(timeout: 8))
     }
 
+    func testPlayerControls() {
+        continueAfterFailure = false
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["PLAYER_TEST"] = "1"
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.launch()
+        let pause = app.buttons["暂停"].firstMatch
+        let play = app.buttons["播放"].firstMatch
+        let progress = app.descendants(matching: .any)["播放进度"].firstMatch
+        func clock() -> Int {
+            let value = (progress.value as? String) ?? ""
+            let time = value.prefix(while: { $0 != " " }).split(separator: ":").compactMap { Int($0) }
+            XCTAssertGreaterThanOrEqual(time.count, 2, value)
+            return time.reduce(0) { $0 * 60 + $1 }
+        }
+        func checkPause(_ name: String) {
+            XCTAssertTrue(pause.waitForExistence(timeout: 20))
+            touch(pause)
+            XCTAssertTrue(play.waitForExistence(timeout: 8))
+            let frozen = clock()
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertEqual(clock(), frozen)
+            capture(name)
+            touch(play, y: 0.78)
+            XCTAssertTrue(pause.waitForExistence(timeout: 8))
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertGreaterThan(clock(), frozen)
+        }
+        checkPause("PauseInline")
+        touch(pause)
+        XCTAssertTrue(play.waitForExistence(timeout: 8))
+        let start = clock()
+        touch(app.buttons["快进 10 秒"].firstMatch)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertGreaterThan(clock(), start + 6)
+        touch(app.buttons["后退 10 秒"].firstMatch)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThanOrEqual(abs(clock() - start), 4)
+        touch(app.buttons["影院模式"].firstMatch)
+        touch(app.buttons["退出影院模式"].firstMatch)
+        touch(app.buttons["全屏"].firstMatch)
+        touch(app.buttons["静音"].firstMatch)
+        touch(app.buttons["取消静音"].firstMatch)
+        touch(play)
+        checkPause("PauseFull")
+        touch(pause, y: 0.22)
+        XCTAssertTrue(play.waitForExistence(timeout: 8))
+        touch(app.buttons["更多播放选项"].firstMatch)
+        touch(app.buttons["锁定屏幕"].firstMatch)
+        touch(app.buttons["解锁"].firstMatch)
+        XCTAssertTrue(play.waitForExistence(timeout: 8))
+        touch(app.buttons["退出全屏"].firstMatch)
+        XCTAssertTrue(app.buttons["全屏"].firstMatch.waitForExistence(timeout: 8))
+        let third = app.buttons["第3集"].firstMatch
+        touch(third)
+        XCTAssertTrue(third.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        touch(pause)
+        XCTAssertTrue(play.waitForExistence(timeout: 8))
+        touch(app.buttons["下一集"].firstMatch)
+        XCTAssertTrue(app.buttons["第4集"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        touch(app.buttons["返回"].firstMatch)
+    }
+
     func testShelfBoundaries() {
         continueAfterFailure = false
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]

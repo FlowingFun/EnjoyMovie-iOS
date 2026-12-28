@@ -56,10 +56,10 @@ struct Transport: View {
     }
     private func toggle() {
         guard player.currentItem != nil, !model.busy else { return }
-        if player.timeControlStatus == .paused {
+        if model.finished || player.timeControlStatus == .paused {
             model.resume(at: speed)
         } else {
-            player.pause()
+            model.pause()
         }
         show()
     }
@@ -211,7 +211,7 @@ struct Transport: View {
         .task(id: hideAt) {
             guard hideAt != .distantFuture else { return }
             do { try await Task.sleep(for: .seconds(max(0, hideAt.timeIntervalSinceNow))) } catch { return }
-            if (locked || !paused) && preview == nil { visible = false }
+            if (locked || (!paused && !model.buffering)) && preview == nil { visible = false }
         }
         .task(id: feedbackID) {
             guard !feedback.isEmpty else { return }
@@ -282,29 +282,33 @@ struct Transport: View {
                 .opacity(controls && preview == nil ? 1 : 0)
                 .allowsHitTesting(controls && preview == nil).accessibilityHidden(!controls)
             if controls {
-                if !model.busy && !model.buffering && preview == nil && model.error.isEmpty {
-                    HStack(spacing: full && landscape ? 64 : 30) {
+                // Give controls their complete layout bounds. A tap in the gap
+                // between the pause bars must not reach the background pad.
+                if !model.busy && preview == nil && model.error.isEmpty {
+                    HStack(spacing: full && landscape ? 58 : 24) {
                         Button {
                             jump(-skip)
                         } label: {
-                            Image(systemName: "gobackward.\(step)").frame(width: 44, height: 44)
+                            Image(systemName: "gobackward.\(step)").frame(width: 44, height: 44).contentShape(Rectangle())
                         }
+                        .disabled(duration <= 0)
                         .accessibilityLabel("后退 \(step) 秒").keyboardShortcut(.leftArrow, modifiers: [])
                         Button(action: toggle) {
                             Image(systemName: model.finished ? "arrow.counterclockwise" : paused ? "play.fill" : "pause.fill")
                                 .frame(width: 52, height: 52).glassPanel(tint: app.palette.accent.opacity(0.16))
+                                .frame(width: 60, height: 60).contentShape(Rectangle())
                         }.accessibilityLabel(model.finished ? "重播" : paused ? "播放" : "暂停")
                             .keyboardShortcut(.space, modifiers: [])
                         if nearEnd, let next = model.next {
                             Button { model.select(next) } label: {
-                                Image(systemName: "forward.end.fill").frame(width: 44, height: 44)
+                                Image(systemName: "forward.end.fill").frame(width: 44, height: 44).contentShape(Rectangle())
                             }.accessibilityLabel("下一集")
                         } else {
                             Button { jump(skip) } label: {
-                                Image(systemName: "goforward.\(step)").frame(width: 44, height: 44)
-                            }.accessibilityLabel("快进 \(step) 秒").keyboardShortcut(.rightArrow, modifiers: [])
+                                Image(systemName: "goforward.\(step)").frame(width: 44, height: 44).contentShape(Rectangle())
+                            }.disabled(duration <= 0).accessibilityLabel("快进 \(step) 秒").keyboardShortcut(.rightArrow, modifiers: [])
                         }
-                    }.font(.title2).shadow(color: .black.opacity(0.7), radius: 4)
+                    }.zIndex(1).font(.title2).shadow(color: .black.opacity(0.7), radius: 4)
                 }
             }
             if boostOwner != nil {
@@ -316,7 +320,7 @@ struct Transport: View {
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, full ? 60 : 14)
             }
             if !controls && !locked && !paused && nearEnd, let next = model.next {
-                Button { model.select(next) } label: { Text("下一集").padding(10).glassPanel(12) }
+                Button { model.select(next) } label: { Text("下一集").padding(.horizontal, 12).frame(minHeight: 44).glassPanel(12).contentShape(Rectangle()) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, 10).padding(.trailing, 12)
             }
@@ -346,10 +350,11 @@ struct Transport: View {
                     cinema.toggle()
                 } label: {
                     Image(systemName: cinema ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
-                        .frame(width: 45, height: 45).glassPanel()
+                        .frame(width: 45, height: 45).glassPanel().contentShape(Rectangle())
                 }.accessibilityLabel(cinema ? "退出影院模式" : "影院模式")
             }
-            AirPlayButton().frame(width: 45, height: 45).glassPanel()
+            if model.buffering { ProgressView().tint(.white).accessibilityLabel("缓冲中").allowsHitTesting(false) }
+            AirPlayButton().frame(width: 45, height: 45).glassPanel().contentShape(Rectangle())
             more
         }.padding(.horizontal, 12).padding(.top, 10).background(
             LinearGradient(colors: [.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom)
@@ -401,7 +406,7 @@ struct Transport: View {
             if muted && !(full && landscape) { Button("取消静音", action: toggleMute) }
         } label: {
             Image(systemName: "ellipsis").rotationEffect(.degrees(90))
-                .frame(width: 45, height: 45).glassPanel()
+                .frame(width: 45, height: 45).glassPanel().contentShape(Rectangle())
         }.menuOrder(.fixed).accessibilityLabel("更多播放选项")
             .accessibilityValue(full ? (fill ? "铺满屏幕" : "完整画面") : "")
     }
@@ -429,13 +434,13 @@ struct Transport: View {
                     }
                 } label: {
                     Text(film.series ? "选集" : "选期").font(.system(size: 14, weight: .medium))
-                        .frame(minWidth: 48, minHeight: 44)
+                        .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle())
                 }
             }
             if full && landscape {
                 Button(action: toggleMute) {
                     Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.body).frame(width: 44, height: 44)
+                        .font(.body).frame(width: 44, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel(muted ? "取消静音" : "静音").keyboardShortcut("m", modifiers: [])
             }
             if full {

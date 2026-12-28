@@ -159,7 +159,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         sleepTimer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(mode * 60)) } catch { return }
             guard let self, !Task.isCancelled else { return }
-            self.player.pause()
+            self.pause()
             self.sleepMode = 0
         }
     }
@@ -267,11 +267,20 @@ private func verifyPlaylist(_ stream: Stream) async throws {
             monitor()
         }
     }
+    func pause() {
+        player.pause()
+        // Acknowledge the tap immediately. KVO also handles system controls.
+        guard player.currentItem != nil, !paused else { return }
+        paused = true
+        buffering = false
+        save()
+    }
     func resume(at speed: Float) {
         if finished {
             prepareSeek()
             player.seek(to: .zero, completionHandler: { _ in })
         }
+        paused = false
         player.playImmediately(atRate: speed)
     }
 
@@ -649,7 +658,7 @@ struct Watch: View {
             } label: {
                 Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 19))
                     .foregroundStyle(saved ? app.palette.accent : .white)
-                    .frame(width: 46, height: 46).glassPanel()
+                    .frame(width: 46, height: 46).glassPanel().contentShape(Rectangle())
             }.accessibilityLabel(saved ? "取消收藏" : "收藏")
         }
     }
@@ -702,7 +711,7 @@ struct Watch: View {
                             .overlay(LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.64)],
                                 startPoint: .top, endPoint: .bottom))
                     }
-                    if model.error.isEmpty && (model.busy || model.buffering) {
+                    if model.error.isEmpty && (model.busy || (model.buffering && !visible)) {
                         BufferingMark().allowsHitTesting(false)
                     }
                     if !model.error.isEmpty {
@@ -740,7 +749,7 @@ struct Watch: View {
                         Button {
                             if full { switchMode(false) } else { app.playing = nil }
                         } label: {
-                            Image(systemName: "chevron.left").frame(width: 48, height: 48)
+                            Image(systemName: "chevron.left").frame(width: 48, height: 48).contentShape(Rectangle())
                         }
                     }
                 }
@@ -834,10 +843,12 @@ struct Episodes: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(editions, id: \.self) { edition in
-                        Button(edition) {
+                        Button {
                             cut = edition
                             expanded = false
-                        }.padding(8)
+                        } label: {
+                            Text(edition).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+                        }
                             .foregroundStyle(edition == selected ? app.palette.light : .white)
                             .overlay(alignment: .bottom) {
                                 if edition == selected { app.palette.accent.frame(height: 1) }
@@ -852,7 +863,7 @@ struct Episodes: View {
                 Button { model.select(ep) } label: {
                     Text(title.isEmpty ? String(ep + 1) : title)
                         .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44)
-                        .chip(ep == model.episode ? app.palette.light : nil)
+                        .chip(ep == model.episode ? app.palette.light : nil).contentShape(Rectangle())
                 }
                     .accessibilityAddTraits(ep == model.episode ? .isSelected : [])
                     .modifier(EpisodeVisibility(model: model, index: ep))
