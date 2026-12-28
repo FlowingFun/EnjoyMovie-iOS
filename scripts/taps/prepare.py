@@ -14,7 +14,11 @@ entry = work / "EnjoyMovie/EnjoyMovieApp.swift"
 source = entry.read_text()
 anchor = "let folder = URL.documentsDirectory"
 assert anchor in source
-entry.write_text(source.replace(anchor, '''if ProcessInfo.processInfo.environment["SHELF_TAPS"] == "1" {
+entry.write_text(source.replace(anchor, '''if ProcessInfo.processInfo.environment["LANDSCAPE_TEST"] == "1" {
+        app = Gallery.make("paused")
+        return
+    }
+    if ProcessInfo.processInfo.environment["SHELF_TAPS"] == "1" {
         let session = Gallery.make("series")
         session.catalog.add([
             Film(["name":"样片甲", "kind":"剧集", "country":"国产", "pic":"art/5.webp"]),
@@ -39,7 +43,7 @@ browse.write_text(source.replace(anchor, anchor + '.accessibilityIdentifier(titl
 # Navigating keeps each scroll tree alive, including identically named
 # controls that XCTest can query even when that page cannot receive a tap.
 cinema = work / "EnjoyMovie/Cinema.swift"
-source = cinema.read_text()
+source = cinema.read_text().replace("@State private var full = false", '@State private var full = ProcessInfo.processInfo.environment["LANDSCAPE_TEST"] == "1"')
 anchor = ".accessibilityLabel(tabs[index])"
 assert source.count(anchor) == 1
 cinema.write_text(source.replace(anchor, anchor + '.accessibilityIdentifier("tab." + tabs[index])'))

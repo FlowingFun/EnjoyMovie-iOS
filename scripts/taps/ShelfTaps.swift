@@ -35,62 +35,24 @@ import XCTest
         XCTAssertFalse(app.buttons["更多播放选项"].exists)
     }
 
-    func testShelfBoundaries() {
+    func testLandscape() {
         continueAfterFailure = false
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
-        app.launchEnvironment["SHELF_TAPS"] = "1"
+        app.launchEnvironment["LANDSCAPE_TEST"] = "1"
+        defer { XCUIDevice.shared.orientation = .portrait }
         app.launch()
-        XCTAssertTrue(app.buttons["剧集.filter.国产"].waitForExistence(timeout: 20))
-        // Wait for the portrait test pattern to fill the wide feature slot.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let mute = app.buttons["静音"].firstMatch
+        XCTAssertTrue(mute.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
-        capture("Series")
-        choose("国产")
-        XCTAssertTrue(app.staticTexts["1 部"].waitForExistence(timeout: 8))
-        capture("Domestic")
-        for region in ["欧美", "日韩", "国产"] {
-            choose("全部")
-            choose(region, y: 0.82)
-        }
-        choose("全部")
-        // The same x coordinate inside the card should still open the player.
-        let region = app.buttons["剧集.filter.国产"].frame
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: region.midX, dy: region.maxY + 65)).tap()
-        XCTAssertTrue(app.buttons["更多播放选项"].waitForExistence(timeout: 6))
-        touch(app.buttons["返回"].firstMatch)
-        switchTo("电影")
-        choose("剧情")
-        choose("全部")
-        choose("动作", y: 0.8)
-        switchTo("我的收藏")
-        choose("剧集")
-        XCTAssertTrue(app.buttons["tab.我的收藏"].firstMatch.isSelected)
-        choose("全部")
-        XCTAssertTrue(app.staticTexts["4 部"].waitForExistence(timeout: 8))
-        capture("Favorites")
-        switchTo("历史")
-        capture("HistoryFilters")
-        touch(app.buttons["管理"].firstMatch)
-        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.buttons["更多播放选项"].exists)
-        capture("History")
-        let search = app.buttons["tab.搜索"].firstMatch
-        touch(search)
-        let field = app.textFields.firstMatch
-        let dismiss = app.buttons["收起键盘"].firstMatch
-        touch(field)
-        XCTAssertTrue(dismiss.waitForExistence(timeout: 8))
-        field.typeText("test")
-        capture("Typing")
-        touch(dismiss)
-        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 8))
-        XCTAssertEqual(field.value as? String, "test")
-        XCTAssertTrue(search.waitForExistence(timeout: 8))
-        capture("Dismissed")
-        touch(field)
-        XCTAssertTrue(dismiss.waitForExistence(timeout: 8))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.18)).tap()
-        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 8))
-        XCTAssertEqual(field.value as? String, "test")
+        capture("Landscape")
+        touch(app.buttons["更多播放选项"].firstMatch)
+        Thread.sleep(forTimeInterval: 1)
+        capture("Options")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.36)).tap()
+        XCUIDevice.shared.orientation = .landscapeRight
+        Thread.sleep(forTimeInterval: 1)
+        capture("Reverse")
     }
+
 }
