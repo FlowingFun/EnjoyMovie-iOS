@@ -148,6 +148,10 @@ struct Transport: View {
                 }
             }
         }
+        // The video extends beyond the safe area. Keep both fingers in the
+        // same gesture region even when one starts below the timeline.
+        .padding(edges)
+        .contentShape(Rectangle())
         // A finger can land on a visible button while the other touches the video.
         // Observe both at their common ancestor, including the timeline.
         .simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0.04).onChanged { value in
@@ -155,6 +159,7 @@ struct Transport: View {
             if value.magnification > 1.12 { setFill(true) }
             if value.magnification < 0.88 { setFill(false) }
         }, including: full && !locked ? .all : .subviews)
+        .padding(overhang)
         .foregroundStyle(.white)
         .onChange(of: full) { _, enabled in
             if !enabled { locked = false; dim = 0; stopBoost() }
@@ -271,6 +276,7 @@ struct Transport: View {
                             doubleTap: { side in
                                 if side == 0 { toggle() } else { jump(Double(side) * skip) }
                             }, hold: hold, slide: slide)
+                    .padding(overhang)
             } else {
                 HStack(spacing: 0) {
                     forTap(-skip)

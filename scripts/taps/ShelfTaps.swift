@@ -45,6 +45,8 @@ import XCTest
         let mute = app.buttons["静音"].firstMatch
         XCTAssertTrue(mute.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
+        let timeline = app.descendants(matching: .any)["播放进度"].firstMatch
+        let initial = timeline.value as? String
         capture("Landscape")
         let blank = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.38))
         blank.tap()
@@ -61,6 +63,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1)
         capture("Restored")
         XCTAssertEqual(menu.value as? String, "完整画面")
+        XCTAssertEqual(timeline.value as? String, initial)
         XCTAssertTrue(mute.waitForExistence(timeout: 6))
         touch(app.buttons["更多播放选项"].firstMatch)
         Thread.sleep(forTimeInterval: 1)
