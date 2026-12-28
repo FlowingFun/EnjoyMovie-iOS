@@ -48,3 +48,4 @@ out=Path(sys.argv[1])
 out.mkdir(exist_ok=True, parents=True)
 for number in range(1,23):
     scene(number, 640 if number==3 else 192, 760 if number==3 else 288)
+scene(23, 960, 540)

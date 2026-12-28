@@ -4,16 +4,20 @@ import Network
 import SwiftUI
 
 struct PlayerSurface: UIViewControllerRepresentable {
+    let fill: Bool
     let player: AVPlayer
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let view = AVPlayerViewController()
         view.showsPlaybackControls = false
+        view.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         view.player = player
         view.allowsPictureInPicturePlayback = true
         view.canStartPictureInPictureAutomaticallyFromInline = true
         return view
     }
     func updateUIViewController(_ view: AVPlayerViewController, context: Context) {
+        let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
+        if view.videoGravity != gravity { view.videoGravity = gravity }
         if view.player !== player { view.player = player }
     }
 }
@@ -393,6 +397,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         if let ready {
             ready.defaultRate = player.defaultRate
             ready.isMuted = player.isMuted
+            ready.volume = player.volume
             player = ready
             player.allowsExternalPlayback = true
         }
@@ -570,6 +575,7 @@ struct Watch: View {
     @State private var model = Playback()
     @State private var retry = 0
     @State private var expanded = false
+    @State private var fill = false
     @State private var cinema = false
     @State private var visible = true
     @State private var related = [Film]()
@@ -642,7 +648,7 @@ struct Watch: View {
             let height = full ? geo.size.height - reserve : cinema ? geo.size.height * 0.674 - reserve : inline
             VStack(spacing: 0) {
                 ZStack {
-                    PlayerSurface(player: model.player)
+                    PlayerSurface(fill: full && fill, player: model.player)
                     if model.busy || !model.error.isEmpty {
                         Artwork(film: film, wide: true, large: true)
                             .overlay(LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.64)],
@@ -673,7 +679,7 @@ struct Watch: View {
                 .padding(.bottom, reserve)
                 .overlay {
                     if model.error.isEmpty {
-                        Transport(model: model, film: film, cinema: $cinema, full: $full,
+                        Transport(model: model, film: film, fill: $fill, cinema: $cinema, full: $full,
                             visible: $visible, hasBar: hasBar, landscape: landscape)
                     }
                 }
@@ -692,6 +698,7 @@ struct Watch: View {
         .background {
             if full { Color.black.ignoresSafeArea() } else { CinemaLight() }
         }
+        .onChange(of: full) { _, enabled in if !enabled { fill = false } }
         .statusBarHidden(full)
         .persistentSystemOverlays(full ? .hidden : .automatic)
         .offset(x: offset)

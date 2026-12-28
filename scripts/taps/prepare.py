@@ -105,3 +105,14 @@ test = '<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B
  </TestAction>
 </Scheme>
 """)
+
+# Use an uncropped widescreen test frame to make fit vs fill observable.
+watch = work / "EnjoyMovie/Watch.swift"
+source = watch.read_text()
+anchor = 'if Gallery.screen == "paused" || model.busy || !model.error.isEmpty {'
+assert anchor in source
+watch.write_text(source.replace(anchor, '''if Gallery.screen == "paused" && full {
+                        Color.black.overlay {
+                            Image("scene23").resizable().aspectRatio(16 / 9, contentMode: fill ? .fill : .fit)
+                        }.clipped()
+                    } else ''' + anchor))

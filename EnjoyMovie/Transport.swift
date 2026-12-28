@@ -15,6 +15,7 @@ struct Transport: View {
     @Environment(Session.self) var app
     let model: Playback
     let film: Film
+    @Binding var fill: Bool
     @Binding var cinema: Bool
     @Binding var full: Bool
     @Binding var visible: Bool
@@ -26,6 +27,10 @@ struct Transport: View {
     @State private var observer: (AVPlayer, Any)?
     @State private var buffered = 0.0
     @State private var pending: UUID?
+    @State private var locked = false
+    @State private var dim = 0.0
+    @State private var boostOwner: AVPlayer?
+    @State private var slideTarget: Double?
     @State private var feedback = ""
     @State private var feedbackID = 0
     @GestureState private var preview: Double? = nil
@@ -39,7 +44,7 @@ struct Transport: View {
     @State private var nearEnd = false
     private var player: AVPlayer { model.player }
     private var immersive: Bool { full && landscape }
-    private var controls: Bool { visible || (!immersive && paused) || preview != nil || model.busy || !model.error.isEmpty }
+    private var controls: Bool { !locked && (visible || (!immersive && paused) || preview != nil || model.busy || !model.error.isEmpty) }
     private func show(_ delay: TimeInterval = 4) {
         visible = true
         hideAt = Date().addingTimeInterval(delay)
@@ -124,7 +129,7 @@ struct Transport: View {
     var body: some View {
         VStack(spacing: 0) {
             picture.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !immersive && hasBar { bottom }
+            if !immersive && hasBar && !locked { bottom }
         }
         .overlay(alignment: .bottom) {
             if immersive && controls {
@@ -135,8 +140,19 @@ struct Transport: View {
             }
         }
         .foregroundStyle(.white)
-        .onChange(of: immersive) { _, _ in show() }
+        .onChange(of: full) { _, enabled in
+            if !enabled { locked = false; dim = 0; stopBoost() }
+        }
+        .onChange(of: immersive) { _, _ in
+            stopBoost()
+            slideTarget = nil
+            locked = false
+            dim = 0
+            show()
+        }
         .task(id: model.active?.url) {
+            stopBoost()
+            slideTarget = nil
             show(2)
             audio = nil
             subtitles = nil
@@ -169,6 +185,7 @@ struct Transport: View {
             observer = (owner, token)
         }
         .onDisappear {
+            stopBoost()
             if let observer { observer.0.removeTimeObserver(observer.1) }
             observer = nil
         }
@@ -178,7 +195,7 @@ struct Transport: View {
         .task(id: hideAt) {
             guard hideAt != .distantFuture else { return }
             do { try await Task.sleep(for: .seconds(max(0, hideAt.timeIntervalSinceNow))) } catch { return }
-            if !paused && preview == nil { visible = false }
+            if (locked || !paused) && preview == nil { visible = false }
         }
         .task(id: feedbackID) {
             guard !feedback.isEmpty else { return }
@@ -186,11 +203,63 @@ struct Transport: View {
             feedback = ""
         }
     }
+    private func stopBoost() {
+        if let owner = boostOwner, owner.rate > 0 { owner.rate = owner.defaultRate }
+        boostOwner = nil
+    }
+    private func hold(_ down: Bool) {
+        if !down { stopBoost(); return }
+        guard !model.busy, player.rate > 0, boostOwner == nil else { return }
+        boostOwner = player
+        player.rate = 2
+    }
+    private func slide(_ action: PlaybackPad.Motion) {
+        switch action {
+        case .seek(let fraction):
+            guard duration > 0 else { return }
+            let target = min(duration, max(0, model.seconds + fraction * min(duration, 180)))
+            slideTarget = target
+            feedback = playbackClock(target) + " / " + playbackClock(duration)
+        case .commit(let accept):
+            if accept, let slideTarget { seek(slideTarget) }
+            slideTarget = nil
+            feedback = ""
+        case .brightness(let delta):
+            dim = min(0.85, max(0, dim - delta))
+            feedback = "画面亮度 " + String(Int(((1 - dim) * 100).rounded())) + "%"
+        case .volume(let delta):
+            player.volume = Float(min(1, max(0, (player.isMuted ? 0 : Double(player.volume)) + delta)))
+            player.isMuted = player.volume == 0
+            muted = player.isMuted
+            feedback = "音量 " + String(Int((player.volume * 100).rounded())) + "%"
+        }
+        feedbackID += 1
+    }
+    private func setFill(_ enabled: Bool) {
+        guard full, enabled != fill else { return }
+        fill = enabled
+        feedback = enabled ? "铺满屏幕" : "完整画面"
+        feedbackID += 1
+    }
     private var picture: some View {
         ZStack {
-            HStack(spacing: 0) {
-                forTap(-skip)
-                forTap(skip)
+            if locked {
+                Color.clear.contentShape(Rectangle()).onTapGesture { show(3) }
+                if visible {
+                    Button { locked = false; show() } label: {
+                        Label("解锁", systemImage: "lock.fill").compactAction(app.palette.light, height: 40)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 20)
+                }
+            } else if full {
+                PlaybackPad(tap: { if visible { visible = false } else { show() } },
+                            doubleTap: { side in
+                                if side == 0 { toggle() } else { jump(Double(side) * skip) }
+                            }, fill: setFill, hold: hold, slide: slide)
+            } else {
+                HStack(spacing: 0) {
+                    forTap(-skip)
+                    forTap(skip)
+                }
             }
             top.frame(maxHeight: .infinity, alignment: .top)
                 .opacity(controls && preview == nil ? 1 : 0)
@@ -221,17 +290,21 @@ struct Transport: View {
                     }.font(.title2).shadow(color: .black.opacity(0.7), radius: 4)
                 }
             }
-            if !feedback.isEmpty && preview == nil {
+            if boostOwner != nil {
+                Text("快进  2×").font(.caption.bold()).padding(10).background(.black.opacity(0.65), in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top).padding(.top, 62).allowsHitTesting(false)
+            } else if !feedback.isEmpty && preview == nil {
                 Text(feedback).font(.caption.bold().monospacedDigit()).padding(.horizontal, 14).frame(height: 30)
                     .background(.black.opacity(0.62), in: Capsule()).allowsHitTesting(false)
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, full ? 60 : 14)
             }
-            if !controls && !paused && nearEnd, let next = model.next {
+            if !controls && !locked && !paused && nearEnd, let next = model.next {
                 Button { model.select(next) } label: { Text("下一集").padding(10).glassPanel(12) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, 10).padding(.trailing, 12)
             }
         }
+        .background(Color.black.opacity(dim).ignoresSafeArea().allowsHitTesting(false))
     }
     func forTap(_ seconds: Double) -> some View {
         Color.clear.contentShape(Rectangle())
@@ -266,6 +339,7 @@ struct Transport: View {
     }
     private func toggleMute() {
         muted.toggle()
+        if !muted && player.volume == 0 { player.volume = 0.75 }
         player.isMuted = muted
         show()
     }
@@ -281,6 +355,13 @@ struct Transport: View {
                     } label: {
                         choice(String(format: "%g×", rate), rate == speed)
                     }
+                }
+            }
+            if full {
+                Button { locked = true; show(3) } label: { Label("锁定屏幕", systemImage: "lock") }
+                Button { setFill(!fill) } label: {
+                    Label(fill ? "完整画面" : "铺满屏幕",
+                          systemImage: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                 }
             }
             if let audio, audio.options.count > 1 { tracks("音轨", audio) }
@@ -303,6 +384,7 @@ struct Transport: View {
             Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                 .frame(width: 45, height: 45).glassPanel()
         }.menuOrder(.fixed).accessibilityLabel("更多播放选项")
+            .accessibilityValue(full ? (fill ? "铺满屏幕" : "完整画面") : "")
     }
     @ViewBuilder private func choice(_ title: String, _ selected: Bool) -> some View {
         if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
@@ -317,6 +399,19 @@ struct Transport: View {
                 Text(playbackClock(duration)).foregroundStyle(.white.opacity(0.7)).padding(.trailing, 4)
             } else {
                 Spacer(minLength: 0)
+            }
+            if immersive && model.routes.episodes.count > 1 {
+                Menu {
+                    ForEach(model.routes.episodes, id: \.self) { ep in
+                        let name = model.routes.issues[ep]?.name ?? model.routes.groups[ep]?.first?.label ?? ""
+                        Button { model.select(ep); show() } label: {
+                            choice(name.isEmpty ? "第 \(ep + 1) 集" : name, ep == model.episode)
+                        }
+                    }
+                } label: {
+                    Text(film.series ? "选集" : "选期").font(.system(size: 14, weight: .medium))
+                        .frame(minWidth: 48, minHeight: 44)
+                }
             }
             if full && landscape {
                 Button(action: toggleMute) {
@@ -355,6 +450,81 @@ struct Transport: View {
                         Label(option.displayName, systemImage: "checkmark")
                     } else { Text(option.displayName) }
                 }
+            }
+        }
+    }
+}
+
+// The pad sits behind transport controls so a drag on the timeline never
+// starts a second seek. A second finger cancels an uncommitted pan.
+private struct PlaybackPad: UIViewRepresentable {
+    enum Motion {
+        case seek(Double), volume(Double), brightness(Double), commit(Bool)
+    }
+    let tap: () -> Void
+    let doubleTap: (Int) -> Void
+    let fill: (Bool) -> Void
+    let hold: (Bool) -> Void
+    let slide: (Motion) -> Void
+
+    func makeUIView(context: Context) -> Pad { Pad(self) }
+    func updateUIView(_ view: Pad, context: Context) { view.actions = self }
+
+    final class Pad: UIView {
+        var actions: PlaybackPad
+        private var horizontal = false
+        private var left = false
+        private var lastY: CGFloat = 0
+        init(_ actions: PlaybackPad) {
+            self.actions = actions
+            super.init(frame: .zero)
+            isMultipleTouchEnabled = true
+            let single = UITapGestureRecognizer(target: self, action: #selector(one))
+            let twice = UITapGestureRecognizer(target: self, action: #selector(two))
+            twice.numberOfTapsRequired = 2
+            single.require(toFail: twice)
+            let press = UILongPressGestureRecognizer(target: self, action: #selector(pressing))
+            press.minimumPressDuration = 0.45
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(sliding))
+            pan.maximumNumberOfTouches = 1
+            let pinch = UIPinchGestureRecognizer(target: self, action: #selector(zooming))
+            for gesture in [single, twice, press, pan, pinch] as [UIGestureRecognizer] {
+                addGestureRecognizer(gesture)
+            }
+        }
+        required init?(coder: NSCoder) { nil }
+        @objc private func one() { actions.tap() }
+        @objc private func two(_ sender: UITapGestureRecognizer) {
+            let x = sender.location(in: self).x / max(1, bounds.width)
+            actions.doubleTap(x < 0.35 ? -1 : x > 0.65 ? 1 : 0)
+        }
+        @objc private func pressing(_ sender: UILongPressGestureRecognizer) {
+            if sender.state == .began { actions.hold(true) }
+            if sender.state == .ended || sender.state == .failed || sender.state == .cancelled { actions.hold(false) }
+        }
+        @objc private func zooming(_ sender: UIPinchGestureRecognizer) {
+            guard sender.state == .changed || sender.state == .ended else { return }
+            if sender.scale > 1.12 { actions.fill(true) }
+            if sender.scale < 0.88 { actions.fill(false) }
+        }
+        @objc private func sliding(_ sender: UIPanGestureRecognizer) {
+            let delta = sender.translation(in: self)
+            switch sender.state {
+            case .began:
+                horizontal = abs(delta.x) > abs(delta.y)
+                left = sender.location(in: self).x < bounds.midX
+                lastY = 0
+            case .changed:
+                if horizontal {
+                    actions.slide(.seek(Double(delta.x / max(1, bounds.width))))
+                } else {
+                    let change = Double((lastY - delta.y) / max(1, bounds.height * 0.72))
+                    lastY = delta.y
+                    actions.slide(left ? .brightness(change) : .volume(change))
+                }
+            case .cancelled, .failed, .ended:
+                actions.slide(.commit(sender.state == .ended))
+            default: break
             }
         }
     }
