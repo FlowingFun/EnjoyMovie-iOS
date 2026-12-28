@@ -71,6 +71,9 @@ struct Cinema: View {
             visited.insert(index)
             if index != 5 { typing = false }
         }
+        .onChange(of: app.settings || app.playing != nil || app.details != nil) { _, presented in
+            if presented { typing = false }
+        }
         .task(id: app.tab) { if app.tab == 1 || app.tab == 2 { await app.discover() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             visited = [app.tab]
@@ -159,6 +162,7 @@ private struct CinemaPage: View, Equatable {
     let top, height, screen: CGFloat
     let scrollRequest: Int
     @Binding var typing: Bool
+    @State private var searchBounds = CGRect.zero
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.index == rhs.index && lhs.title == rhs.title && lhs.wide == rhs.wide && lhs.top == rhs.top
@@ -183,7 +187,13 @@ private struct CinemaPage: View, Equatable {
                     if !wide && index != 5 { AccountButton() }
                 }.padding(.top, wide && index != 0 ? 64 : 0).padding(.bottom, 108)
             }.scrollClipDisabled(index == 0).refreshable { await app.refresh() }
-                .scrollDismissesKeyboard(.interactively)
+                .scrollDismissesKeyboard(index == 5 ? .immediately : .interactively)
+                .onPreferenceChange(SearchBarBounds.self) { searchBounds = $0 }
+                .simultaneousGesture(
+                    SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
+                        if index == 5 && typing && !searchBounds.contains(tap.location) { typing = false }
+                    }, including: index == 5 && typing ? .all : .subviews
+                )
                 .onChange(of: scrollRequest) { _, _ in
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.26)) {
                         proxy.scrollTo("pageStart", anchor: .top)

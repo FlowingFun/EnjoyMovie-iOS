@@ -368,6 +368,11 @@ struct ResultRow: View {
     }
 }
 
+struct SearchBarBounds: PreferenceKey {
+    static let defaultValue = CGRect.zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
 struct Search: View {
     @Environment(Session.self) var app
     @Binding var typing: Bool
@@ -405,7 +410,15 @@ struct Search: View {
     }
     private var field: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.88)).font(.system(size: 17))
+            if focus {
+                Button { focus = false } label: {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.system(size: 18)).foregroundStyle(app.palette.light)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("收起键盘").padding(.leading, -13).padding(.trailing, -10)
+            } else {
+                Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.88)).font(.system(size: 17))
+            }
             TextField("搜索电影或剧集", text: $input, prompt: Text("搜索电影或剧集").foregroundStyle(.white.opacity(0.63)))
                 .font(.system(size: 16)).focused($focus).submitLabel(.search).onSubmit { focus = false }
             if !input.isEmpty {
@@ -423,6 +436,11 @@ struct Search: View {
             }.font(.system(size: 14)).foregroundStyle(app.palette.light).frame(width: 45, height: 45)
         }.padding(.leading, 17).padding(.trailing, 12).frame(height: 48)
             .glassPanel(26, interactive: false, tint: app.palette.accent.opacity(0.12))
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: SearchBarBounds.self, value: geometry.frame(in: .global))
+                }
+            }
             .padding(.trailing, 53).padding(.top, 18).padding(.bottom, 26)
     }
     var body: some View {

@@ -73,5 +73,23 @@ import XCTest
         XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["更多播放选项"].exists)
         capture("History")
+        let search = app.buttons["tab.搜索"].firstMatch
+        touch(search)
+        let field = app.textFields.firstMatch
+        let dismiss = app.buttons["收起键盘"].firstMatch
+        touch(field)
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 8))
+        field.typeText("test")
+        capture("Typing")
+        touch(dismiss)
+        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "test")
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        capture("Dismissed")
+        touch(field)
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 8))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.18)).tap()
+        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "test")
     }
 }
