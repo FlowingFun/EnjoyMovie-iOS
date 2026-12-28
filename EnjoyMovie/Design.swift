@@ -72,6 +72,12 @@ extension View {
     func glassPanel(_ radius: CGFloat = 28, interactive: Bool = true, tint: Color? = nil) -> some View {
         modifier(CinemaGlass(radius: radius, interactive: interactive, tint: tint))
     }
+    func compactAction(_ tint: Color, height: CGFloat = 32) -> some View {
+        self.font(.system(size: 13, weight: .medium)).lineLimit(1)
+            .foregroundStyle(tint).padding(.horizontal, 12).frame(minWidth: 44, minHeight: height)
+            .glassPanel(height / 2, tint: tint.opacity(0.10))
+            .frame(minHeight: 44).contentShape(Rectangle())
+    }
     func pearl() -> some View { modifier(PrimaryLens()) }
 }
 

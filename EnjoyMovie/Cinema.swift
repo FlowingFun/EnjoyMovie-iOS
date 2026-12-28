@@ -409,7 +409,7 @@ struct Rail: View {
                             HStack(spacing: 5) {
                                 Text("查看全部")
                                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-                            }.font(.system(size: 13)).foregroundStyle(app.palette.light).frame(height: 44)
+                            }.compactAction(app.palette.light)
                         }
                     }
                 }.frame(height: 30).padding(.horizontal, 20)

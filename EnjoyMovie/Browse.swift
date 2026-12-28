@@ -5,7 +5,7 @@ struct Shelf: View {
     let title: String
     @State private var filter = "全部"
     @State private var order = "精选"
-    @State private var unfinished = false
+    @State private var progress = "全部状态"
     @State private var editing = false
     @State private var confirm = false
     @State private var remove: Film?
@@ -39,10 +39,13 @@ struct Shelf: View {
                 calendar.date(byAdding: .day, value: 1 - $0, to: calendar.startOfDay(for: Date()))
             }
             let cutoff = start.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0
-            if cutoff == 0 && !unfinished && filter == "全部" { return app.profile.recent }
+            if cutoff == 0 && progress == "全部状态" && filter == "全部" { return app.profile.recent }
             return app.profile.recent.filter { x in
                 if cutoff > 0 && app.profile.stamp(x, "recent") < cutoff { return false }
-                if unfinished && app.profile.position(x).number("time") <= 0 { return false }
+                if progress != "全部状态" {
+                    let resumable = app.profile.position(x).number("time") > 0
+                    if resumable != (progress == "未看完") { return false }
+                }
                 return filter == "全部" || x.category == filter
             }
         }
@@ -76,15 +79,23 @@ struct Shelf: View {
     private func dropdown(_ value: String, _ values: [String], width: CGFloat, select: @escaping (String) -> Void)
         -> some View
     {
-        Menu {
-            ForEach(values, id: \.self) { label in Button(label) { select(label) } }
+        let selected = value != values.first
+        return Menu {
+            ForEach(values, id: \.self) { label in
+                Button { select(label) } label: {
+                    if label == value { Label(label, systemImage: "checkmark") } else { Text(label) }
+                }
+            }
         } label: {
             HStack(spacing: 3) {
                 Text(value).lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.system(size: 10))
-            }.padding(.horizontal, 12).frame(width: width, height: 40).foregroundStyle(.white).font(.system(size: 13))
-                .glassPanel(20)
+            }.padding(.horizontal, width < 96 ? 9 : 13).frame(width: width, height: 40)
+                .foregroundStyle(selected ? app.palette.light : Color.white)
+                .font(.system(size: 13, weight: .medium))
+                .glassPanel(20, tint: selected ? app.palette.accent.opacity(0.18) : nil)
+                .frame(height: 44).contentShape(Rectangle())
         }
     }
     private func heading(_ count: Int) -> some View {
@@ -104,13 +115,19 @@ struct Shelf: View {
                 dropdown(order, ["精选", "年份从新到旧", "年份从旧到新", "按影片名称"], width: min(123, width * 0.32)) { order = $0 }
             } else if history && !emptyShelf {
                 if editing {
-                    Button("清空全部") {
+                    Button {
                         remove = nil
                         confirm = true
-                    }.foregroundStyle(Color(rgb: 0xff998f))
+                    } label: {
+                        Image(systemName: "trash").compactAction(Color(rgb: 0xff998f), height: 36)
+                    }.accessibilityLabel("清空全部")
                 }
-                Button(editing ? "完成" : "管理") { editing.toggle() }.foregroundStyle(app.palette.light).frame(
-                    width: 45, height: 45)
+                Button { editing.toggle() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: editing ? "checkmark" : "checklist").accessibilityHidden(true)
+                        Text(editing ? "完成" : "管理")
+                    }.compactAction(app.palette.light, height: 36)
+                }
             }
         }.font(.system(size: 13)).padding(.trailing, 54).frame(height: 66)
     }
@@ -118,12 +135,12 @@ struct Shelf: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
                 if history {
-                    dropdown(filter == "全部" ? "全部类型" : filter, filters, width: 94) { filter = $0 }
-                    dropdown(period, ["全部时间", "今天", "近 7 天", "近 30 天"], width: 94) { period = $0 }
-                    Button { unfinished.toggle() } label: {
-                        Text("未看完").padding(.horizontal, 10).frame(height: 40)
-                            .chip(unfinished ? app.palette.light : nil)
+                    let slot = min(128, floor((width * 0.9 - 14) / 3))
+                    dropdown(filter == "全部" ? "全部类型" : filter, ["全部类型"] + Array(filters.dropFirst()), width: slot) {
+                        filter = $0 == "全部类型" ? "全部" : $0
                     }
+                    dropdown(period, ["全部时间", "今天", "近 7 天", "近 30 天"], width: slot) { period = $0 }
+                    dropdown(progress, ["全部状态", "未看完", "无进度"], width: slot) { progress = $0 }
                 } else {
                     ForEach(filters, id: \.self) { f in
                         Button {
@@ -163,7 +180,7 @@ struct Shelf: View {
                     app.tab = 1
                 } else {
                     filter = "全部"
-                    unfinished = false
+                    progress = "全部状态"
                     period = "全部时间"
                 }
             } label: {
@@ -465,7 +482,7 @@ struct Search: View {
                         Text(failed ? "搜索暂时不可用" : "未找到与「\(term)」相关的影片").font(.system(size: 20, weight: .bold)).frame(
                             minHeight: 31)
                         if failed {
-                            Button("重新搜索") { retry += 1 }
+                            Button { retry += 1 } label: { Label("重新搜索", systemImage: "arrow.clockwise").compactAction(app.palette.light) }
                         } else {
                             Text("请核对影片名称，或尝试用其他译名搜索。").font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
                                 .frame(height: 20)

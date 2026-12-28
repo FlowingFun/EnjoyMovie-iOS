@@ -69,6 +69,7 @@ import XCTest
         XCTAssertTrue(app.staticTexts["4 部"].waitForExistence(timeout: 8))
         capture("Favorites")
         switchTo("历史")
+        capture("HistoryFilters")
         touch(app.buttons["管理"].firstMatch)
         XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["更多播放选项"].exists)

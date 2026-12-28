@@ -365,11 +365,11 @@ struct Settings: View {
                 }
             }
             if photo != nil || (!removeAvatar && !app.user.text("avatar").isEmpty) {
-                Button("恢复默认") {
+                Button {
                     removeAvatar = true
                     selection = nil
                     photo = nil
-                }
+                } label: { Text("恢复默认").compactAction(app.palette.light) }
             }
         }.font(.system(size: 13)).foregroundStyle(app.palette.light).padding(.top, 6).padding(.bottom, 20)
         field("用户名") { TextField("", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled() }
@@ -441,9 +441,9 @@ struct Settings: View {
             Text(secret).font(.system(size: 15, weight: .medium, design: .monospaced)).minimumScaleFactor(0.8)
                 .textSelection(.enabled).privacySensitive().fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button(copied ? "已复制" : "复制", action: copySecret)
-                .font(.system(size: 14, weight: .medium)).foregroundStyle(app.palette.light)
-                .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle()).fixedSize()
+            Button(action: copySecret) {
+                Text(copied ? "已复制" : "复制").compactAction(app.palette.light)
+            }.fixedSize()
         }.padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 5).panel()
     }
     private func reloadInvites(_ api: Service) async throws {
@@ -489,8 +489,7 @@ struct Settings: View {
             HStack {
                 Text("仅显示一次，请及时复制").foregroundStyle(.secondary)
                 Spacer()
-                Button("再生成", action: generate).foregroundStyle(app.palette.light)
-                    .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle())
+                Button(action: generate) { Text("再生成").compactAction(app.palette.light) }
             }.font(.system(size: 13))
         }
         HStack(spacing: 10) {
@@ -519,7 +518,7 @@ struct Settings: View {
                 Button {
                     perform { api in try await reloadInvites(api) }
                 } label: {
-                    Text("重试").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    Text("重试").compactAction(app.palette.light)
                 }.foregroundStyle(app.palette.light)
             }
         } else if records.isEmpty && !busy && issue.isEmpty {

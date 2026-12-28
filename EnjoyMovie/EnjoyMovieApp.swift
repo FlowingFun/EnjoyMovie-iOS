@@ -163,7 +163,7 @@ struct Login: View {
                     ).allowsHitTesting(false))
             if !issue.isEmpty {
                 Text(issue).font(.footnote).foregroundStyle(app.palette.light)
-                if !configure { Button("服务器设置") { configure = true }.font(.footnote) }
+                if !configure { Button { configure = true } label: { Text("服务器设置").compactAction(app.palette.light) } }
             }
             Button(action: submit) {
                 HStack {
@@ -178,12 +178,14 @@ struct Login: View {
                 }.font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
                     .frame(maxWidth: .infinity, minHeight: 50).pearl()
             }.padding(.top, 15)
-            Button(mode == "login" ? "使用邀请码注册" : "返回登录") {
+            Button {
                 issue = ""
                 visible = false
                 active = nil
                 mode = mode == "login" ? "register" : "login"
-            }.font(.system(size: 14, weight: .medium)).foregroundStyle(app.palette.light).frame(height: 45).offset(y: 3)
+            } label: {
+                Text(mode == "login" ? "使用邀请码注册" : "返回登录").compactAction(app.palette.light)
+            }
         }.padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 9).glassPanel(
             34, interactive: false, tint: app.palette.accent.opacity(0.13)
         ).disabled(

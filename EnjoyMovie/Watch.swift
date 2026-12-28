@@ -741,8 +741,8 @@ struct Episodes: View {
             if let next = model.next {
                 Button { model.select(next) } label: {
                     Label("下一集", systemImage: "forward.end.fill")
-                        .font(.system(size: 13, weight: .medium)).frame(minHeight: 44)
-                }.foregroundStyle(app.palette.light)
+                        .compactAction(app.palette.light)
+                }
             }
         }.frame(height: 40).padding(.top, 10).padding(.bottom, 8)
         if editions.count > 1 {
@@ -780,8 +780,8 @@ struct Episodes: View {
                 HStack {
                     Text(expanded ? "收起" : "展开全部（共 \(items.count) 集）")
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                }.foregroundStyle(app.palette.light).font(.system(size: 13)).frame(maxWidth: .infinity, minHeight: 40)
-            }.padding(.top, 6)
+                }.compactAction(app.palette.light)
+            }.frame(maxWidth: .infinity).padding(.top, 6)
         }
     }
 }
