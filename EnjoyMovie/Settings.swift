@@ -296,8 +296,7 @@ struct Settings: View {
             Button {
                 if let cancel { cancel() } else { open(isEditor ? "我的账号" : "") }
             } label: {
-                Text(left).frame(minWidth: 68, minHeight: 48).padding(.horizontal, 6).contentShape(Rectangle())
-                    .foregroundStyle(.white.opacity(0.78))
+                Text(left).compactAction(.white.opacity(0.82), height: 36)
             }
             Spacer(minLength: 0)
             Button(action: submit) { Text(right).sheetButton(app.palette, danger: logout) }.frame(maxWidth: 185).disabled(
@@ -349,7 +348,7 @@ struct Settings: View {
                     } else {
                         Avatar(size: 64, defaultOnly: removeAvatar)
                     }
-                    Text("更换头像")
+                    Text("更换头像").compactAction(app.palette.light)
                 }.contentShape(Rectangle())
             }.task(id: selection) {
                 guard let selection else { return }
@@ -556,8 +555,7 @@ struct Settings: View {
                 Button {
                     revoking = id
                 } label: {
-                    Text("撤销").font(.system(size: 13)).foregroundStyle(Color(rgb: 0xffb0ab))
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                    Text("撤销").compactAction(Color(rgb: 0xffb0ab), height: 30, inset: 8)
                 }
                 .accessibilityLabel("撤销尾号 " + suffix + " 的邀请码")
                 .confirmationDialog(

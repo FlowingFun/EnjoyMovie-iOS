@@ -613,7 +613,7 @@ struct Watch: View {
                     Text(expanded ? "收起详情" : "展开详情")
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 10))
                 }
-                .frame(height: 40).foregroundStyle(app.palette.light).font(.system(size: 13))
+                .compactAction(app.palette.light)
             }
         }.padding(.top, 13)
     }
