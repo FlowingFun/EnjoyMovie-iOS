@@ -33,6 +33,7 @@ import SwiftUI
             .onChange(of: phase) { _, p in
                 if p == .active {
                     app.persist()
+                    app.renewIfNeeded()
                     app.syncHomeIcon()
                 }
             }

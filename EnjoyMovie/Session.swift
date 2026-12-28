@@ -89,6 +89,7 @@ import SwiftUI
         address = server
         UserDefaults.standard.set(server, forKey: "server")
         client.endpoint.remember(client.token)
+        lastSessionCheck = .now
         api = client
         persist()
     }
@@ -107,6 +108,24 @@ import SwiftUI
         else { return }
         system.setAlternateIconName(icon) { error in
             if error != nil { print("Could not apply the saved home screen icon.") }
+        }
+    }
+    // The initial snapshot renews the same Keychain session. A warm resume
+    // needs only a status check, without reloading the catalog or player.
+    @ObservationIgnored private var lastSessionCheck = Date.distantPast
+    func renewIfNeeded() {
+        guard let api, Date().timeIntervalSince(lastSessionCheck) >= 3600 else { return }
+        lastSessionCheck = .now
+        Task {
+            do {
+                _ = try await api.fetch("session")
+            } catch Failure.expired {
+                handle(Failure.expired, api)
+            } catch {
+                // A temporary network failure must never erase the stored session.
+                guard self.api?.token == api.token else { return }
+                lastSessionCheck = .distantPast
+            }
         }
     }
     func refresh() async {
