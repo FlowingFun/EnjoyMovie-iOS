@@ -116,6 +116,8 @@ import XCTest
         }
         func checkPause(_ name: String) {
             XCTAssertTrue(pause.waitForExistence(timeout: 20))
+            // Let the live letterboxed grid produce several independent frames.
+            if name == "PauseFull" { Thread.sleep(forTimeInterval: 4) }
             touch(pause)
             XCTAssertTrue(play.waitForExistence(timeout: 8))
             let frozen = clock()

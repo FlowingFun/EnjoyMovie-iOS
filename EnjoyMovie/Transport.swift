@@ -70,7 +70,11 @@ struct Transport: View {
         pending = id
         time = target
         model.prepareSeek()
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { _ in
+        // The default tolerance can snap a forward skip back to the previous
+        // keyframe, even the start of the movie on sparse-keyframe sources.
+        let tolerance = CMTime(seconds: 0.25, preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: tolerance, toleranceAfter: tolerance) { _ in
             Task { @MainActor in
                 guard pending == id else { return }
                 pending = nil
