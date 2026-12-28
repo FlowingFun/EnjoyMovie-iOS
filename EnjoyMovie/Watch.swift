@@ -135,6 +135,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
     }
     var routes = Routes()
     var episode = 0
+    private(set) var videoItem: AVPlayerItem?
     var active: Stream?
     var busy = true
     private(set) var buffering = false
@@ -435,6 +436,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                 let item = preparedItem ?? AVPlayerItem(asset: asset ?? AVURLAsset(url: stream.url))
                 item.preferredForwardBufferDuration = 2
                 if preparedItem == nil { player.insert(item, after: nil) }
+                videoItem = item
                 let subtitles = AVPlayerMediaSelectionCriteria(
                     preferredLanguages: ["zh-Hans", "zh-Hant", "zh"], preferredMediaCharacteristics: nil)
                 player.setMediaSelectionCriteria(subtitles, forMediaCharacteristic: .legible)
@@ -547,6 +549,7 @@ private func verifyPlaylist(_ stream: Stream) async throws {
         attempt = nil
         player.pause()
         if advance { player.advanceToNextItem() } else { player.removeAllItems() }
+        videoItem = nil
         active = nil
         started = false
         finished = false
@@ -585,6 +588,30 @@ private struct BufferingMark: View {
     }
 }
 
+private extension AVPlayerItemVideoOutput {
+    func bars(at time: CMTime) -> PictureBounds? {
+        guard hasNewPixelBuffer(forItemTime: time),
+              let buffer = copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil),
+              CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+              CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
+        let w = CVPixelBufferGetWidthOfPlane(buffer, 0)
+        let h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        guard w >= 96, h >= 96 else { return nil }
+        let pixels = base.assumingMemoryBound(to: UInt8.self)
+        return PictureBounds.measure { x, y in
+            Int(pixels[((2*y+1)*h/192)*stride + (2*x+1)*w/192])
+        }
+    }
+}
+
+private struct PictureScan: Equatable {
+    let item: AVPlayerItem?
+    let enabled: Bool
+}
+
 struct Watch: View {
     @Environment(Session.self) var app
     @Environment(\.scenePhase) var phase
@@ -592,7 +619,52 @@ struct Watch: View {
     @State private var model = Playback()
     @State private var retry = 0
     @State private var expanded = false
-    @State private var fill = false
+    @State private var mode = PictureMode.auto
+    @State private var bounds = PictureBounds()
+    @State private var sourceRatio = 0.0
+    private var pictureKey: String {
+        "picture." + SHA256.hash(data: Data((app.user.text("id") + "|" + film.name + "|" + film.year).utf8))
+            .map { String(format: "%02x", $0) }.joined()
+    }
+    private var fill: Bool { mode == .cover }
+    private var scan: PictureScan {
+        PictureScan(item: model.videoItem, enabled: full && mode != .original && phase == .active)
+    }
+    @MainActor private func sample(_ request: PictureScan) async {
+        guard !Task.isCancelled else { return }
+        bounds = PictureBounds()
+        sourceRatio = 0
+        guard request.enabled, let item = request.item else { return }
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        ])
+        item.add(output)
+        defer { item.remove(output) }
+        var tracker = PictureTracker()
+        var samples = 0
+        while !Task.isCancelled && model.player.currentItem === item {
+            let size = item.presentationSize
+            if size.height > 0 {
+                let ratio = Double(size.width / size.height)
+                if sourceRatio != ratio {
+                    sourceRatio = ratio
+                    bounds = PictureBounds()
+                    tracker = PictureTracker()
+                    samples = 0
+                }
+            }
+            do { try await Task.sleep(for: .milliseconds(samples < 6 ? 450 : 1500)) }
+            catch { return }
+            guard !Task.isCancelled, request == scan else { return }
+            if model.player.timeControlStatus != .playing { continue }
+            tracker.observe(output.bars(at: item.currentTime()))
+            samples += 1
+            if bounds != tracker.bounds {
+                withAnimation(.easeInOut(duration: 0.25)) { bounds = tracker.bounds }
+                samples = 0
+            }
+        }
+    }
     @State private var cinema = false
     @State private var visible = true
     @State private var related = [Film]()
@@ -613,7 +685,6 @@ struct Watch: View {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            fill = false
             visible = true
             if rotate { rotatingToLandscape = enabled }
             // On exit keep the video full size until the portrait layout arrives.
@@ -703,7 +774,10 @@ struct Watch: View {
             let height = full ? geo.size.height : cinema ? geo.size.height * 0.674 - reserve : inline
             VStack(spacing: 0) {
                 ZStack {
-                    PlayerSurface(fill: full && fill, player: model.player, window: window)
+                    let ratio = (geo.size.width + edges.leading + edges.trailing) / max(1, height + edges.top + edges.bottom)
+                    let zoom = bounds.zoom(source: sourceRatio, screen: Double(ratio), cover: fill)
+                    PlayerSurface(fill: full && fill && sourceRatio == 0, player: model.player, window: window)
+                        .scaleEffect(full && mode != .original ? CGFloat(zoom) : 1)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .allowsHitTesting(false)
                     if model.busy || !model.error.isEmpty {
@@ -736,7 +810,7 @@ struct Watch: View {
                 .padding(.bottom, reserve)
                 .overlay {
                     if model.error.isEmpty {
-                        Transport(model: model, film: film, fill: $fill, cinema: $cinema,
+                        Transport(model: model, film: film, mode: $mode, cinema: $cinema,
                             full: Binding(get: { full }, set: switchMode),
                             visible: $visible, landscape: landscape, edges: edges)
                             .opacity(rotatingToLandscape == nil ? 1 : 0)
@@ -756,13 +830,19 @@ struct Watch: View {
                 if !full { info }
             }.frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             .onChange(of: landscape) { _, wide in
-                fill = false
                 finishRotation(wide)
             }
         }
         .background {
             if full { Color.black.ignoresSafeArea() } else { CinemaLight() }
         }
+        .onAppear {
+            mode = PictureMode(rawValue: UserDefaults.standard.string(forKey: pictureKey) ?? "") ?? .auto
+        }
+        .onChange(of: mode) { _, new in
+            UserDefaults.standard.set(new.rawValue, forKey: pictureKey)
+        }
+        .task(id: scan) { await sample(scan) }
         .task(id: rotatingToLandscape) {
             guard let target = rotatingToLandscape else { return }
             // A system orientation restriction must never leave controls hidden.

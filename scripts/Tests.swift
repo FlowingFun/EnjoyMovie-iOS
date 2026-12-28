@@ -2,6 +2,22 @@ import Foundation
 
 @main struct Tests {
     static func main() throws {
+        let bars = PictureBounds.measure { _, y in (12..<84).contains(y) ? 120 : 0 }
+        precondition(bars == PictureBounds(x: 0, y: 11))
+        precondition(PictureBounds.measure { x, _ in (10..<86).contains(x) ? 80 : 2 } == PictureBounds(x: 9))
+        precondition(PictureBounds.measure { _, _ in 6 } == nil)
+        precondition(PictureBounds.measure { _, y in y > 16 ? 120 : 0 } == PictureBounds())
+        var tracker = PictureTracker()
+        tracker.observe(bars)
+        tracker.observe(bars)
+        precondition(tracker.bounds == PictureBounds())
+        tracker.observe(bars)
+        tracker.observe(nil)
+        precondition(tracker.bounds.zoom(source: 16.0/9, screen: 2.16, cover: false) > 1.21)
+        precondition(tracker.bounds.zoom(source: 16.0/9, screen: 1.5, cover: false) == 1)
+        for _ in 0..<3 { tracker.observe(PictureBounds()) }
+        precondition(tracker.bounds.zoom(source: 2.4, screen: 2.16, cover: false) == 1)
+        precondition(tracker.bounds.zoom(source: 2.4, screen: 2.16, cover: true) > 1.1)
         precondition(ResumePoint([:]) == nil)
         precondition(ResumePoint(["time": -4]) == nil)
         precondition(ResumePoint(["time": Double.infinity]) == nil)

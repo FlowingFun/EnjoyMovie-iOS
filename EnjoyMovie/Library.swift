@@ -391,3 +391,53 @@ struct Profile {
         if let k = key(sent), pending[k]?[4] as? Int == sent[4] as? Int { pending[k] = nil }
     }
 }
+
+enum PictureMode: String, CaseIterable {
+    case auto = "智能适配", original = "完整画面", cover = "铺满屏幕"
+}
+
+// Measure symmetric encoded bars, not the margins added by the display.
+// Keep a sample of safety at the image boundary. Ignore fades and title cards.
+struct PictureBounds: Equatable {
+    var x = 0
+    var y = 0
+    static func measure(_ light: (Int, Int) -> Int) -> Self? {
+        var rows = [Int](repeating: 0, count: 96)
+        var cols = rows
+        var bright = 0
+        for y in 0..<96 {
+            for x in 0..<96 {
+                let l = light(x,y)
+                if l > 12 { rows[y] += 1; cols[x] += 1 }
+                if l > 45 { bright += 1 }
+            }
+        }
+        guard bright > 920 else { return nil }
+        func inset(_ lines: [Int]) -> Int {
+            let a = lines.prefix { $0 <= 1 }.count
+            let b = lines.reversed().prefix { $0 <= 1 }.count
+            guard (4...21).contains(a), abs(a-b) <= 1,
+                  lines[a] >= 12, lines[95-b] >= 12 else { return 0 }
+            return min(a,b)-1
+        }
+        return Self(x: inset(cols), y: inset(rows))
+    }
+    func zoom(source: Double, screen: Double, cover: Bool) -> Double {
+        guard source > 0, screen > 0 else { return 1 }
+        let horizontal = max(1,screen/source) * 48 / Double(48-x)
+        let vertical = max(1,source/screen) * 48 / Double(48-y)
+        return cover ? max(horizontal,vertical) : min(horizontal,vertical)
+    }
+}
+
+struct PictureTracker {
+    private var candidate = PictureBounds()
+    private var count = 0
+    private(set) var bounds = PictureBounds()
+    mutating func observe(_ frame: PictureBounds?) {
+        guard let frame else { count = 0; return }
+        if frame != candidate { candidate = frame; count = 0 }
+        count += 1
+        if count >= 3 { bounds = frame }
+    }
+}

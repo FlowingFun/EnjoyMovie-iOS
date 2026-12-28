@@ -15,7 +15,7 @@ struct Transport: View {
     @Environment(Session.self) var app
     let model: Playback
     let film: Film
-    @Binding var fill: Bool
+    @Binding var mode: PictureMode
     @Binding var cinema: Bool
     @Binding var full: Bool
     @Binding var visible: Bool
@@ -154,8 +154,8 @@ struct Transport: View {
         // Observe both at their common ancestor, including the timeline.
         .simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0.04).onChanged { value in
             guard full, !locked else { return }
-            if value.magnification > 1.12 { setFill(true) }
-            if value.magnification < 0.88 { setFill(false) }
+            if value.magnification > 1.12 { setMode(.cover) }
+            if value.magnification < 0.88 { setMode(.original) }
         }, including: full && !locked ? .all : .subviews)
         .padding(overhang)
         .foregroundStyle(.white)
@@ -251,10 +251,10 @@ struct Transport: View {
         }
         feedbackID += 1
     }
-    private func setFill(_ enabled: Bool) {
-        guard full, enabled != fill else { return }
-        fill = enabled
-        feedback = enabled ? "铺满屏幕" : "完整画面"
+    private func setMode(_ next: PictureMode) {
+        guard full, next != mode else { return }
+        mode = next
+        feedback = next.rawValue
         feedbackID += 1
     }
     private var picture: some View {
@@ -383,9 +383,10 @@ struct Transport: View {
             }
             if full {
                 Button { locked = true; show(3) } label: { Label("锁定屏幕", systemImage: "lock") }
-                Button { setFill(!fill) } label: {
-                    Label(fill ? "完整画面" : "铺满屏幕",
-                          systemImage: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                Menu("画面比例", systemImage: "aspectratio") {
+                    ForEach(PictureMode.allCases, id: \.self) { option in
+                        Button { setMode(option) } label: { choice(option.rawValue, mode == option) }
+                    }
                 }
             }
             if let audio, audio.options.count > 1 { tracks("音轨", audio) }
@@ -408,7 +409,7 @@ struct Transport: View {
             Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                 .frame(width: 45, height: 45).glassPanel().contentShape(Rectangle())
         }.menuOrder(.fixed).accessibilityLabel("更多播放选项")
-            .accessibilityValue(full ? (fill ? "铺满屏幕" : "完整画面") : "")
+            .accessibilityValue(full ? mode.rawValue : "")
     }
     @ViewBuilder private func choice(_ title: String, _ selected: Bool) -> some View {
         if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
