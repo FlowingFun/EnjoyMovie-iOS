@@ -310,7 +310,8 @@ private func verifyPlaylist(_ stream: Stream) async throws {
                     let item = player.currentItem, item.isPlaybackLikelyToKeepUp,
                     item.loadedTimeRanges.contains(where: {
                         let range = $0.timeRangeValue
-                        return range.start.seconds <= seconds && range.end.seconds >= seconds + 3
+                        let position = self.seconds
+                        return range.start.seconds <= position && range.end.seconds >= position + 3
                     }) {
                     if film?.series == true && priming == nil { prepareNext(item) }
                     prepareVisible()
@@ -716,12 +717,9 @@ struct Watch: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(film.name).font(.system(size: 24, weight: .semibold, design: .serif)).frame(minHeight: 28)
                     .lineLimit(2)
-                Text(
-                    [film.year, film.kind, model.info.text("duration"), model.info.text("genre")].filter { !$0.isEmpty }
-                        .joined(
-                            separator: "  ·  ")
-                )
-                .foregroundStyle(.white.opacity(0.66)).font(.system(size: 12)).frame(minHeight: 19)
+                FilmMetadata(facts: [film.year, film.kind, model.info.text("duration")],
+                             genre: model.info.text("genre"))
+                    .foregroundStyle(.white.opacity(0.66)).font(.system(size: 12)).frame(minHeight: 19)
             }
             Spacer(minLength: 0)
             Button {
@@ -771,7 +769,11 @@ struct Watch: View {
             let edges = full ? geo.safeAreaInsets : EdgeInsets()
             let reserve: CGFloat = !full && model.error.isEmpty ? 44 : 0
             let inline = min(geo.size.width * 9 / 16, geo.size.height * 0.62)
-            let height = full ? geo.size.height : cinema ? geo.size.height * 0.674 - reserve : inline
+            // Leave room for the compact synopsis action above the floating phone dock.
+            let cinemaLimit = !landscape && geo.size.width < 791 && !model.info.text("description").isEmpty
+                ? max(inline + reserve, geo.size.height - 306) : geo.size.height
+            let cinemaHeight = min(geo.size.height * 0.674, cinemaLimit) - reserve
+            let height = full ? geo.size.height : cinema ? cinemaHeight : inline
             VStack(spacing: 0) {
                 ZStack {
                     let ratio = (geo.size.width + edges.leading + edges.trailing) / max(1, height + edges.top + edges.bottom)
@@ -918,7 +920,7 @@ struct Episodes: View {
                         .compactAction(app.palette.light)
                 }
             }
-        }.frame(height: 40).padding(.top, 10).padding(.bottom, 8)
+        }.frame(minHeight: 44).padding(.top, 8).padding(.bottom, 6)
         if editions.count > 1 {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
@@ -954,7 +956,8 @@ struct Episodes: View {
                 expanded.toggle()
             } label: {
                 HStack {
-                    Text(expanded ? "收起" : "展开全部（共 \(items.count) 集）")
+                    let unit = series ? "集" : editions.isEmpty ? "项" : "期"
+                    Text(expanded ? "收起" : "展开全部（共 \(items.count) \(unit)）")
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                 }.compactAction(app.palette.light)
             }.frame(maxWidth: .infinity).padding(.top, 6)

@@ -162,9 +162,13 @@ struct Transport: View {
             if value.magnification > 1.12 { setMode(.cover) }
             if value.magnification < 0.88 { setMode(.original) }
         }, including: full && !locked ? .all : .subviews)
+        .allowsHitTesting(panel == nil)
+        .accessibilityHidden(panel != nil)
+        .overlay { if let panel { options(panel).padding(edges) } }
         .padding(overhang)
         .foregroundStyle(.white)
         .onChange(of: full) { _, _ in
+            panel = nil
             stopBoost()
             slideOrigin = nil
             slideTarget = nil
@@ -173,6 +177,7 @@ struct Transport: View {
             show()
         }
         .task(id: model.active?.url) {
+            panel = nil
             stopBoost()
             slideOrigin = nil
             slideTarget = nil
@@ -218,7 +223,7 @@ struct Transport: View {
         .task(id: hideAt) {
             guard hideAt != .distantFuture else { return }
             do { try await Task.sleep(for: .seconds(max(0, hideAt.timeIntervalSinceNow))) } catch { return }
-            if (locked || (!paused && !model.buffering)) && preview == nil { visible = false }
+            if panel == nil && (locked || (!paused && !model.buffering)) && preview == nil { visible = false }
         }
         .task(id: feedbackID) {
             guard !feedback.isEmpty else { return }
@@ -289,12 +294,12 @@ struct Transport: View {
                 }
             }
             top.frame(maxHeight: .infinity, alignment: .top)
-                .opacity(controls && preview == nil ? 1 : 0)
+                .opacity(panel == nil && controls && preview == nil ? 1 : 0)
                 .allowsHitTesting(controls && preview == nil).accessibilityHidden(!controls || preview != nil)
             if controls {
                 // Give controls their complete layout bounds. A tap in the gap
                 // between the pause bars must not reach the background pad.
-                if !model.busy && preview == nil && slideTarget == nil && model.error.isEmpty {
+                if panel == nil && !model.busy && preview == nil && slideTarget == nil && model.error.isEmpty {
                     HStack(spacing: full && landscape ? 58 : 24) {
                         Button {
                             jump(-skip)
@@ -342,7 +347,7 @@ struct Transport: View {
                     .background(.black.opacity(0.62), in: Capsule()).allowsHitTesting(false)
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, full ? 60 : 14)
             }
-            if slideTarget == nil && !controls && !locked && !paused && nearEnd, let next = model.next {
+            if panel == nil && slideTarget == nil && !controls && !locked && !paused && nearEnd, let next = model.next {
                 Button { model.select(next) } label: { Text("下一集").padding(.horizontal, 12).frame(minHeight: 44).glassPanel(12).contentShape(Rectangle()) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, 10).padding(.trailing, 12)
@@ -390,52 +395,156 @@ struct Transport: View {
         player.isMuted = muted
         show()
     }
+    private enum Panel: String {
+        case root = "播放选项", speed = "播放速度", fit = "画面比例", skip = "快进与后退"
+        case sleep = "定时暂停", audio = "音轨", subtitles = "字幕", episodes = "选集"
+    }
+    @State private var panel: Panel?
+
+    private func dismissPanel() {
+        panel = nil
+        show()
+    }
+
     private var more: some View {
-        Menu {
-            Menu("播放速度", systemImage: "speedometer") {
-                ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 1.75, 2], id: \.self) { rate in
-                    Button {
-                        speed = rate
-                        player.defaultRate = rate
-                        if player.rate > 0 { player.rate = rate }
-                        show()
-                    } label: {
-                        choice(String(format: "%g×", rate), rate == speed)
-                    }
-                }
-            }
-            if full {
-                Button { locked = true; show(3) } label: { Label("锁定屏幕", systemImage: "lock") }
-                Menu("画面比例", systemImage: "aspectratio") {
-                    ForEach(PictureMode.allCases, id: \.self) { option in
-                        Button { setMode(option) } label: { choice(option.rawValue, mode == option) }
-                    }
-                }
-            }
-            if let audio, audio.options.count > 1 { tracks("音轨", audio) }
-            if let subtitles, !subtitles.options.isEmpty { tracks("字幕", subtitles) }
-            Menu("快进与后退", systemImage: "goforward") {
-                ForEach([5, 10, 15, 30], id: \.self) { value in
-                    Button { step = value; show() } label: { choice("\(value) 秒", step == value) }
-                }
-            }
-            Menu("定时暂停", systemImage: model.sleepMode == 0 ? "moon" : "moon.fill") {
-                ForEach([0, -1, 15, 30, 60], id: \.self) { mode in
-                    Button { model.setSleep(mode); show() } label: {
-                        let end = film.series ? "本集结束" : "本片结束"
-                        choice(mode == 0 ? "关闭" : mode == -1 ? end : "\(mode) 分钟", mode == model.sleepMode)
-                    }
-                }
-            }
-            if muted && !(full && landscape) { Button("取消静音", action: toggleMute) }
-        } label: {
+        Button { panel = .root } label: {
             Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                 .frame(width: 45, height: 45).glassPanel().contentShape(Rectangle())
-        }.menuOrder(.fixed).accessibilityLabel("更多播放选项")
+        }.accessibilityLabel("更多播放选项")
             .accessibilityValue(full ? mode.rawValue : "")
     }
-    @ViewBuilder private func choice(_ title: String, _ selected: Bool) -> some View {
-        if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
+
+    // Keep controls in the video overlay, including while the scene rotates.
+    // A system context menu can reparent its source into the hosting view.
+    private func options(_ page: Panel) -> some View {
+        ZStack(alignment: .trailing) {
+            Color.black.opacity(0.32).padding(overhang).onTapGesture { dismissPanel() }
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    if page != .root && page != .episodes {
+                        Button { panel = .root } label: {
+                            Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
+                        }.accessibilityLabel("返回播放选项")
+                    }
+                    Text(page == .episodes && !film.series ? "选期" : page.rawValue)
+                        .font(.headline).padding(.leading, page == .root || page == .episodes ? 16 : 0)
+                    Spacer()
+                    Button(action: dismissPanel) {
+                        Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel("关闭播放选项").keyboardShortcut(.cancelAction)
+                }.layoutPriority(1)
+                Divider()
+                ScrollViewReader { reader in
+                    ScrollView {
+                        LazyVStack(spacing: 0) { panelRows(page) }.padding(6)
+                    }
+                    .id(page)
+                    .onAppear {
+                        if page == .episodes { reader.scrollTo(model.episode, anchor: .center) }
+                    }
+                }
+            }
+            .font(.system(size: 15, weight: .medium)).lineLimit(1)
+            .frame(maxWidth: 282, maxHeight: 334)
+            .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 24))
+            .glassPanel(24, interactive: false, tint: app.palette.accent.opacity(0.08))
+            .padding(10)
+        }
+        .accessibilityAction(.escape) { dismissPanel() }
+    }
+
+    private func row(_ title: String, icon: String? = nil, detail: String? = nil,
+                     selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button {
+            if detail == nil { dismissPanel() }
+            action()
+        } label: {
+            HStack(spacing: 9) {
+                if let icon { Image(systemName: icon).frame(width: 22).foregroundStyle(app.palette.light) }
+                Text(title)
+                Spacer(minLength: 4)
+                if let detail {
+                    Text(detail).font(.footnote).foregroundStyle(.white.opacity(0.78))
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                } else if selected {
+                    Image(systemName: "checkmark").foregroundStyle(app.palette.light)
+                }
+            }
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
+            .background(app.palette.accent.opacity(selected ? 0.17 : 0), in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title).accessibilityValue(detail ?? "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func sleepLabel(_ value: Int) -> String {
+        if value == -1 { return film.series ? "本集结束" : "本片结束" }
+        return value == 0 ? "关闭" : "\(value) 分钟"
+    }
+
+    @ViewBuilder private func panelRows(_ page: Panel) -> some View {
+        switch page {
+        case .root:
+            row("播放速度", icon: "speedometer", detail: String(format: "%g×", speed)) { panel = .speed }
+            if full {
+                row("锁定屏幕", icon: "lock") { locked = true; show(3) }
+                row("画面比例", icon: "aspectratio", detail: mode.rawValue) { panel = .fit }
+            }
+            if let audio, audio.options.count > 1 {
+                row("音轨", icon: "waveform", detail: trackName(audio)) { panel = .audio }
+            }
+            if let subtitles, !subtitles.options.isEmpty {
+                row("字幕", icon: "captions.bubble", detail: trackName(subtitles)) { panel = .subtitles }
+            }
+            row("快进与后退", icon: "goforward", detail: "\(step) 秒") { panel = .skip }
+            row("定时暂停", icon: "moon", detail: sleepLabel(model.sleepMode)) { panel = .sleep }
+            if muted && !(full && landscape) { row("取消静音", icon: "speaker.wave.2", action: toggleMute) }
+        case .speed:
+            ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 1.75, 2], id: \.self) { rate in
+                row(String(format: "%g×", rate), selected: rate == speed) {
+                    speed = rate
+                    player.defaultRate = rate
+                    if player.rate > 0 { player.rate = rate }
+                }
+            }
+        case .fit:
+            ForEach(PictureMode.allCases, id: \.self) { option in
+                row(option.rawValue, selected: option == mode) { setMode(option) }
+            }
+        case .skip:
+            ForEach([5, 10, 15, 30], id: \.self) { value in
+                row("\(value) 秒", selected: value == step) { step = value }
+            }
+        case .sleep:
+            ForEach([0, -1, 15, 30, 60], id: \.self) { value in
+                row(sleepLabel(value), selected: value == model.sleepMode) { model.setSleep(value) }
+            }
+        case .audio, .subtitles:
+            if let group = page == .audio ? audio : subtitles {
+                let current = player.currentItem?.currentMediaSelection.selectedMediaOption(in: group)
+                if group.allowsEmptySelection {
+                    row("关闭", selected: current == nil) { player.currentItem?.select(nil, in: group) }
+                }
+                ForEach(group.options.indices, id: \.self) { index in
+                    let option = group.options[index]
+                    row(option.displayName, selected: current == option) {
+                        player.currentItem?.select(option, in: group)
+                    }
+                }
+            }
+        case .episodes:
+            ForEach(model.routes.episodes, id: \.self) { ep in
+                let name = model.routes.issues[ep]?.name ?? model.routes.groups[ep]?.first?.label ?? ""
+                row(name.isEmpty ? "第 \(ep + 1) 集" : name, selected: ep == model.episode) {
+                    model.select(ep)
+                }.id(ep)
+            }
+        }
+    }
+
+    private func trackName(_ group: AVMediaSelectionGroup) -> String {
+        player.currentItem?.currentMediaSelection.selectedMediaOption(in: group)?.displayName ?? "关闭"
     }
     private var bottom: some View {
         HStack(spacing: 0) {
@@ -449,14 +558,7 @@ struct Transport: View {
                 Spacer(minLength: 0)
             }
             if full && landscape && model.routes.episodes.count > 1 {
-                Menu {
-                    ForEach(model.routes.episodes, id: \.self) { ep in
-                        let name = model.routes.issues[ep]?.name ?? model.routes.groups[ep]?.first?.label ?? ""
-                        Button { model.select(ep); show() } label: {
-                            choice(name.isEmpty ? "第 \(ep + 1) 集" : name, ep == model.episode)
-                        }
-                    }
-                } label: {
+                Button { panel = .episodes } label: {
                     Text(film.series ? "选集" : "选期").font(.system(size: 14, weight: .medium))
                         .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle())
                 }
@@ -484,27 +586,7 @@ struct Transport: View {
         .font(.system(size: 11, weight: .medium).monospacedDigit()).lineLimit(1)
         .padding(.leading, 16).padding(.trailing, 6).frame(height: 44).background(full ? Color.clear : Color.black)
     }
-    func tracks(_ title: String, _ group: AVMediaSelectionGroup) -> some View {
-        Menu(title, systemImage: title == "字幕" ? "captions.bubble" : "waveform") {
-            if group.allowsEmptySelection {
-                Button {
-                    player.currentItem?.select(nil, in: group)
-                    show()
-                } label: { choice("关闭", player.currentItem?.currentMediaSelection.selectedMediaOption(in: group) == nil) }
-            }
-            ForEach(group.options.indices, id: \.self) { index in
-                let option = group.options[index]
-                Button {
-                    player.currentItem?.select(option, in: group)
-                    show()
-                } label: {
-                    if player.currentItem?.currentMediaSelection.selectedMediaOption(in: group) == option {
-                        Label(option.displayName, systemImage: "checkmark")
-                    } else { Text(option.displayName) }
-                }
-            }
-        }
-    }
+
 }
 
 // The pad sits behind transport controls so a drag on the timeline never

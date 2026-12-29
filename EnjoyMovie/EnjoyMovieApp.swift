@@ -113,14 +113,14 @@ struct Login: View {
                         TextField(
                             "HTTPS 服务器地址", text: $address,
                             prompt: Text("HTTPS 服务器地址").foregroundStyle(.white.opacity(0.66))
-                        ).keyboardType(.URL).focused($active, equals: "server.rack")
+                        ).keyboardType(.URL).submitLabel(.next).focused($active, equals: "server.rack")
                     }
                     Divider().padding(.leading, 48)
                 }
                 field("person") {
                     let label = mode == "register" ? "用户名（3–32 位）" : "账号"
                     TextField(label, text: $username, prompt: Text(label).foregroundStyle(.white.opacity(0.66)))
-                        .textContentType(.username).focused($active, equals: "person")
+                        .textContentType(.username).submitLabel(.next).focused($active, equals: "person")
                 }
                 Divider().padding(.leading, 48)
                 field("lock") {
@@ -134,7 +134,7 @@ struct Login: View {
                             )
                             .textContentType(mode == "register" ? .newPassword : .password)
                         }
-                    }.focused($active, equals: "lock")
+                    }.submitLabel(mode == "login" ? .go : .next).focused($active, equals: "lock")
                     Button {
                         visible.toggle()
                     } label: {
@@ -191,7 +191,16 @@ struct Login: View {
             34, interactive: false, tint: app.palette.accent.opacity(0.13)
         ).disabled(
             busy
-        ).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
+        ).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.go)
+        .onSubmit {
+            switch active {
+            case "server.rack": active = "person"
+            case "person": active = "lock"
+            case "lock" where mode == "register": active = "ticket"
+            case "lock" where mode == "recover": active = "key"
+            default: submit()
+            }
+        }
     }
     func field<V: View>(_ icon: String, @ViewBuilder content: () -> V) -> some View {
         HStack(spacing: 12) {

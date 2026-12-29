@@ -188,10 +188,10 @@ struct Settings: View {
                         .foregroundStyle(tab == i ? Color.white : Color.white.opacity(0.70))
                         .background(
                             tab == i ? app.palette.accent.opacity(0.26) : .clear, in: Capsule()
-                        )
-                }
+                        ).frame(minHeight: 44).contentShape(Rectangle())
+                }.accessibilityAddTraits(tab == i ? .isSelected : [])
             }
-        }.padding(4).background(.black.opacity(0.23), in: Capsule()).padding(.bottom, 20 + 6 * room)
+        }.padding(.horizontal, 4).background(.black.opacity(0.23), in: Capsule()).padding(.bottom, 20 + 6 * room)
         if tab == 0 {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -339,6 +339,7 @@ struct Settings: View {
         }
     }
     @ViewBuilder var edit: some View {
+        let accent = app.palette.light
         HStack(spacing: 12) {
             PhotosPicker(selection: $selection, matching: .images) {
                 HStack(spacing: 12) {
@@ -348,7 +349,7 @@ struct Settings: View {
                     } else {
                         Avatar(size: 64, defaultOnly: removeAvatar)
                     }
-                    Text("更换头像").compactAction(app.palette.light)
+                    Text("更换头像").compactAction(accent)
                 }.contentShape(Rectangle())
             }.task(id: selection) {
                 guard let selection else { return }

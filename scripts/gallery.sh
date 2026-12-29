@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
+checker="$PWD/scripts/taps/check_attachments.py"
 work=$(mktemp -d "$PWD/build/preview.XXXXXX")
 cp -R EnjoyMovie.xcodeproj EnjoyMovie "$work/"
 screens="$PWD/build/screens"
@@ -25,6 +26,9 @@ if [[ "${TAP_TESTS:-}" = 1 ]]; then
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath DerivedData \
       -parallel-testing-enabled NO -resultBundlePath Taps.xcresult test || status=$?
     xcrun xcresulttool export attachments --path Taps.xcresult --output-path "$screens"
+    if [[ "$status" == 0 ]]; then
+        python3 "$checker" "$screens"
+    fi
     exit "$status"
 fi
 xcodebuild -quiet -project EnjoyMovie.xcodeproj -scheme EnjoyMovie -configuration Debug \

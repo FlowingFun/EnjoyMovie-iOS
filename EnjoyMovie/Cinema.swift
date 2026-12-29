@@ -265,7 +265,7 @@ struct Spotlight: View {
                                 .opacity(i == index ? 1 : 0.53)
                         } else {
                             SlideTrack(selected: i == index, running: running)
-                                .frame(width: i == index ? 40 : 24, height: 44).contentShape(Rectangle())
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
                         }
                     }.accessibilityLabel(Film.features[i].name).accessibilityAddTraits(i == index ? .isSelected : [])
                 }
@@ -273,7 +273,7 @@ struct Spotlight: View {
                     paused.toggle()
                 } label: {
                     Image(systemName: paused ? "play.fill" : "pause.fill").font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.65)).frame(width: 35, height: 44).contentShape(Rectangle())
+                        .foregroundStyle(.white.opacity(0.65)).frame(width: 44, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel(paused ? "继续轮播" : "暂停轮播")
             }.padding(.top, thumbs ? 17 : 4).frame(maxWidth: .infinity, alignment: thumbs ? .leading : .center)
                 .animation(reduce ? nil : .easeInOut(duration: 0.27), value: index)
@@ -322,6 +322,7 @@ struct Spotlight: View {
             .task(id: running ? index : -1) {
                 guard running else { return }
                 do {
+                    let deadline = ContinuousClock.now.advanced(by: .seconds(7))
                     try await Task.sleep(for: .seconds(2))
                     if let base = try? Endpoint(app.address).base {
                         let next = Film.features[(index + 1) % Film.features.count]
@@ -329,8 +330,9 @@ struct Spotlight: View {
                             _ = await ArtworkCache.shared.load(url.absoluteURL, pixels: wide ? 1600 : 2048)
                         }
                     }
-                    try await Task.sleep(for: .seconds(5))
-                    index = (index + 1) % 5
+                    try await Task.sleep(until: deadline, clock: .continuous)
+                    try Task.checkCancellation()
+                    index = (index + 1) % Film.features.count
                 } catch {}
             }
     }
@@ -353,7 +355,7 @@ private struct SlideTrack: View {
     @State private var filled = false
     var body: some View {
         Capsule().fill(.white.opacity(selected ? 0.27 : 0.42))
-            .frame(width: selected ? 34 : 16, height: 3)
+            .frame(width: selected ? 34 : 24, height: 3)
             .overlay(alignment: .leading) {
                 if selected {
                     Capsule().fill(app.palette.light)
@@ -511,13 +513,9 @@ struct FilmInfo: View {
                             SectionMark(film.kind.isEmpty ? "影片" : film.kind)
                             Text(film.name).font(.system(size: 29, weight: .semibold, design: .serif)).lineLimit(3)
                                 .minimumScaleFactor(0.72)
-                            Text(
-                                [film.year, info.text("country"), info.text("duration"), info.text("genre")].filter {
-                                    !$0.isEmpty
-                                }.joined(
-                                    separator: "  ·  ")
-                            )
-                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                            FilmMetadata(facts: [film.year, info.text("country"), info.text("duration")],
+                                         genre: info.text("genre"))
+                                .font(.system(size: 13)).foregroundStyle(.secondary)
                             if info.number("rating") > 0 {
                                 Text(
                                     String(
@@ -543,9 +541,11 @@ struct FilmInfo: View {
                                 .textSelection(.enabled)
                         }
                     }
-                    FilmCredits(info: info)
+                    if !info.text("director").isEmpty || !info.text("cast").isEmpty {
+                        FilmCredits(info: info)
+                    }
                 }.padding(.horizontal, width * 0.05).font(.system(size: 14)).padding(.top, max(90, height - top - 115))
-                    .padding(.bottom, 41)
+                    .padding(.bottom, 30)
                 Rail(title: "相关推荐", items: app.catalog.related(film))
             }.padding(.bottom, 100)
                 .background(alignment: .top) {

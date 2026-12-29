@@ -53,6 +53,25 @@ struct SectionMark: View {
     }
 }
 
+// Wrap at a semantic boundary instead of leaving a separator or a single
+// character on a line of its own when space is tight beside the poster.
+struct FilmMetadata: View {
+    let facts: [String]
+    let genre: String
+    var body: some View {
+        let summary = facts.filter { !$0.isEmpty }.joined(separator: " · ")
+        let parts = [summary, genre].filter { !$0.isEmpty }
+        ViewThatFits(in: .horizontal) {
+            Text(parts.joined(separator: " · ")).fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 4) {
+                if !summary.isEmpty { Text(summary) }
+                if !genre.isEmpty { Text(genre) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct CinemaLight: View {
     @Environment(Session.self) private var app
     var body: some View {

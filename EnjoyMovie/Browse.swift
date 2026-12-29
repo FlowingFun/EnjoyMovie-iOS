@@ -173,7 +173,7 @@ struct Shelf: View {
             }.padding(.bottom, 14).accessibilityHidden(true)
             Text(!emptyShelf ? "暂无符合条件的影片" : history ? "还没有观看记录" : "还没有收藏的影片")
                 .font(.system(size: 18, weight: .bold)).frame(height: 28).padding(.top, 16)
-            Text(!emptyShelf ? "请尝试其他筛选条件。" : history ? "开始观看后，可以在这里接着看。" : "在详情页或播放页轻点爱心，收藏喜欢的影片。")
+            Text(!emptyShelf ? "请尝试其他筛选条件。" : history ? "开始观看后，可以在这里接着看。" : "轻点影片旁的爱心，即可加入收藏。")
                 .font(.system(size: 14)).foregroundStyle(.white.opacity(0.66)).frame(minHeight: 23).padding(.top, 8)
             Button {
                 if emptyShelf {
@@ -412,7 +412,7 @@ struct Search: View {
                         focus = false
                     } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: "arrow.up.left").font(.system(size: 12)).foregroundStyle(.secondary)
+                            Image(systemName: "arrow.up.left").font(.system(size: 12)).foregroundStyle(app.palette.light)
                                 .accessibilityHidden(true)
                             Text(word).font(.system(size: 14)).lineLimit(1).minimumScaleFactor(0.78)
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
@@ -443,8 +443,9 @@ struct Search: View {
                     input = ""
                     focus = true
                 } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 32, height: 44)
-                }.accessibilityLabel("清空搜索")
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(app.palette.light)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("清空搜索").padding(.horizontal, -5)
             }
             Button("取消") {
                 focus = false
@@ -472,7 +473,10 @@ struct Search: View {
                 } else if !results.isEmpty || loading {
                     HStack {
                         heading(loading && results.isEmpty ? "正在搜索" : "搜索结果 · \(results.count) 部")
-                        if loading { ProgressView() }
+                        if loading {
+                            ProgressView().controlSize(.small).tint(app.palette.light)
+                                .frame(height: 36).padding(.bottom, 18)
+                        }
                     }
                     ForEach(results) { film in ResultRow(film: film).padding(.bottom, 14) }
                 } else {
@@ -480,12 +484,12 @@ struct Search: View {
                         Image(systemName: failed ? "wifi.exclamationmark" : "magnifyingglass")
                             .font(.system(size: 34, weight: .light)).foregroundStyle(app.palette.light)
                         Text(failed ? "搜索暂时不可用" : "未找到与「\(term)」相关的影片").font(.system(size: 20, weight: .bold)).frame(
-                            minHeight: 31)
+                            minHeight: 31).lineLimit(3).truncationMode(.middle)
                         if failed {
                             Button { retry += 1 } label: { Label("重新搜索", systemImage: "arrow.clockwise").compactAction(app.palette.light) }
                         } else {
                             Text("请核对影片名称，或尝试用其他译名搜索。").font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
-                                .frame(height: 20)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }.padding(.top, 12).padding(.bottom, 38)
                     suggestions
