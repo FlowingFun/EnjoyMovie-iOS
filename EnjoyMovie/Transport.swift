@@ -139,10 +139,10 @@ struct Transport: View {
     var body: some View {
         VStack(spacing: 0) {
             picture.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !full && !locked { bottom }
+            if !full && !locked { bottom.opacity(panel == nil ? 1 : 0) }
         }
         .overlay(alignment: .bottom) {
-            if full && controls {
+            if full && controls && panel == nil {
                 bottom.background(alignment: .bottom) {
                     LinearGradient(colors: [.clear, .black.opacity(0.76)], startPoint: .top, endPoint: .bottom)
                         .frame(height: 92 + edges.bottom)

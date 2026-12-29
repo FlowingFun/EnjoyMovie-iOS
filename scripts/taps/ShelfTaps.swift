@@ -117,7 +117,9 @@ import XCTest
             return time.reduce(0) { $0 * 60 + $1 }
         }
         func checkPause(_ name: String) {
-            XCTAssertTrue(pause.waitForExistence(timeout: 20))
+            // Cold AVPlayer and the simulator accessibility service can take
+            // longer than the subsequent transitions on shared macOS runners.
+            XCTAssertTrue(pause.waitForExistence(timeout: name == "PauseInline" ? 60 : 20))
             // Let the live letterboxed grid produce several independent frames.
             if name == "PauseFull" { Thread.sleep(forTimeInterval: 4) }
             touch(pause)
