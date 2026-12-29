@@ -102,6 +102,24 @@ import Foundation
         precondition(playbackTarget(-1, duration: 10) == 0)
         precondition(playbackTarget(1.1, duration: 10) == 10)
         precondition(playbackTarget(.nan, duration: 90) == 0)
+        let movie = Film(["name": "样片", "kind": "电影", "year": "2026"])
+        func option(_ source: String, _ tier: Int, _ extra: Object = [:]) -> Object {
+            var data = movie.data
+            data["src"] = source
+            data["eps"] = [["正片", "https://example.invalid/\(source).m3u8"]]
+            var health = extra
+            health["movieTier"] = tier
+            data["health"] = ["0": health]
+            return data
+        }
+        var movies = Routes()
+        movies.add([option("low", 1, ["played": 99998]), option("hd", 4),
+                    option("original", 5), option("failed", 5, ["failed": 99999]),
+                    option("blocked", 5, ["review": "ads"])],
+                   film: movie, now: 100000, preferred: "low样片")
+        precondition(movies.groups[0]?.map { $0.source } == ["original", "hd", "low", "failed"])
+        let used = Set(movies.groups[0]!.prefix(2).map { $0.url })
+        precondition(movies.candidate(0, excluding: used, now: 100000)?.source == "low")
         var wait = PlaybackWait()
         for _ in 1...15 { precondition(!wait.expired(waiting: true, alternative: true)) }
         precondition(!wait.expired(waiting: false, alternative: true))

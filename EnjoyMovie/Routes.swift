@@ -28,6 +28,13 @@ struct Stream: Identifiable {
         }
         return source != "zz" || verified
     }
+    // A failed route must not beat a working fallback on picture quality alone.
+    func priority(_ now: Double) -> (Double, Int) {
+        let reliability = score(now)
+        let tier = health.number("movieTier")
+        let quality = (1.0...5.0).contains(tier) ? tier : 2
+        return (reliability < 0 ? 0 : quality, reliability)
+    }
     func score(_ now: Double) -> Int {
         let played = health.number("played")
         if health.number("failed") > max(played, now - 3600) { return -250 }
@@ -108,8 +115,8 @@ struct Routes {
                 guard item.eligible(now), groups[n]?.contains(where: { $0.url == url }) != true else { continue }
                 groups[n, default: []].append(item)
                 groups[n]?.sort {
-                    let a = $0.score(now)
-                    let b = $1.score(now)
+                    let a = $0.priority(now)
+                    let b = $1.priority(now)
                     return a == b ? $0.preference == preferred && $1.preference != preferred : a > b
                 }
             }
