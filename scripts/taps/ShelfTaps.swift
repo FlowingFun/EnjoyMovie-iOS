@@ -13,10 +13,25 @@ import XCTest
     // Send a coordinate tap through the entire stack, not an accessibility action
     // that could activate a control even when a neighboring image covers it.
     private func touch(_ button: XCUIElement, y: CGFloat = 0.5) {
-        XCTAssertTrue(button.waitForExistence(timeout: 8))
-        let rect = button.frame
-        let point = CGVector(dx: rect.midX, dy: rect.minY + y * rect.height)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(point).tap()
+        guard button.waitForExistence(timeout: 8) else {
+            return XCTFail("Missing button: \(button)")
+        }
+        // During a geometry update XCTest can expose the landscape controls
+        // in the previous orientation's coordinate space (including negative y).
+        let deadline = Date().addingTimeInterval(12)
+        var previous = CGRect.null
+        repeat {
+            let rect = button.frame
+            let point = CGPoint(x: rect.midX, y: rect.minY + y * rect.height)
+            if !rect.isEmpty && app.frame.contains(point) && rect == previous {
+                app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+                return
+            }
+            previous = rect
+            Thread.sleep(forTimeInterval: 0.15)
+        } while Date() < deadline
+        XCTFail("Unstable or off-screen target: \(button), frame: \(previous), app: \(app.frame)")
     }
 
     private var shelf = "剧集"
