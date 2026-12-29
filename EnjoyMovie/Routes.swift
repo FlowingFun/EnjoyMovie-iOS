@@ -163,6 +163,12 @@ func playbackClock(_ seconds: Double, showHours: Bool = false) -> String {
     return !showHours && value < 3600 ? minutes : String(format: "%02d:", value / 3600) + minutes
 }
 
+func scrubOffset(from origin: Double, to target: Double) -> String {
+    let delta = target - origin
+    guard delta.isFinite, abs(delta) >= 1 else { return "" }
+    return (delta < 0 ? "−" : "+") + playbackClock(abs(delta))
+}
+
 func playbackTarget(_ fraction: Double, duration: Double) -> Double {
     guard fraction.isFinite, duration.isFinite, duration > 0 else { return 0 }
     return min(1, max(0, fraction)) * duration

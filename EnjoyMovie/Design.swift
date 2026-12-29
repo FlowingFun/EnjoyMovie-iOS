@@ -133,6 +133,7 @@ struct LiquidButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && enabled
+        let compress = pressed && !still
         configuration.label
             .overlay {
                 if pressed {
@@ -159,7 +160,12 @@ struct LiquidButtonStyle: ButtonStyle {
                     .transition(.opacity)
                 }
             }
-            .scaleEffect(pressed && !still ? 0.967 : 1)
+            .visualEffect { content, proxy in
+                // Bound the travel of long rows and large poster cards.
+                let span = max(1, max(proxy.size.width, proxy.size.height))
+                let compression = min(0.033, 5 / span)
+                return content.scaleEffect(compress ? 1 - compression : 1)
+            }
             .animation(still ? nil : pressed ? .easeOut(duration: 0.075) : .spring(duration: 0.34, bounce: 0.26),
                 value: pressed)
     }

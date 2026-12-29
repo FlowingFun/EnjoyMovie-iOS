@@ -36,6 +36,7 @@ struct Transport: View {
     @State private var locked = false
     @State private var dim = 0.0
     @State private var boostOwner: AVPlayer?
+    @State private var slideOrigin: Double?
     @State private var slideTarget: Double?
     @State private var feedback = ""
     @State private var feedbackID = 0
@@ -165,6 +166,7 @@ struct Transport: View {
         .foregroundStyle(.white)
         .onChange(of: full) { _, _ in
             stopBoost()
+            slideOrigin = nil
             slideTarget = nil
             locked = false
             dim = 0
@@ -172,6 +174,7 @@ struct Transport: View {
         }
         .task(id: model.active?.url) {
             stopBoost()
+            slideOrigin = nil
             slideTarget = nil
             show(2)
             audio = nil
@@ -236,12 +239,15 @@ struct Transport: View {
     private func slide(_ action: PlaybackPad.Motion) {
         switch action {
         case .seek(let fraction):
-            guard duration > 0 else { return }
-            let target = min(duration, max(0, model.seconds + fraction * min(duration, 180)))
+            guard duration > 0, !model.busy else { return }
+            let origin = slideOrigin ?? (pending == nil ? model.seconds : time)
+            if slideOrigin == nil { slideOrigin = origin }
+            let target = min(duration, max(0, origin + fraction * min(duration, 180)))
             slideTarget = target
-            feedback = playbackClock(target) + " / " + playbackClock(duration)
+            feedback = ""
         case .commit(let accept):
             if accept, let slideTarget { seek(slideTarget) }
+            slideOrigin = nil
             slideTarget = nil
             feedback = ""
         case .brightness(let delta):
@@ -284,11 +290,11 @@ struct Transport: View {
             }
             top.frame(maxHeight: .infinity, alignment: .top)
                 .opacity(controls && preview == nil ? 1 : 0)
-                .allowsHitTesting(controls && preview == nil).accessibilityHidden(!controls)
+                .allowsHitTesting(controls && preview == nil).accessibilityHidden(!controls || preview != nil)
             if controls {
                 // Give controls their complete layout bounds. A tap in the gap
                 // between the pause bars must not reach the background pad.
-                if !model.busy && preview == nil && model.error.isEmpty {
+                if !model.busy && preview == nil && slideTarget == nil && model.error.isEmpty {
                     HStack(spacing: full && landscape ? 58 : 24) {
                         Button {
                             jump(-skip)
@@ -315,7 +321,20 @@ struct Transport: View {
                     }.zIndex(1).font(.title2).shadow(color: .black.opacity(0.7), radius: 4)
                 }
             }
-            if boostOwner != nil {
+            if let target = preview ?? slideTarget {
+                let offset = scrubOffset(from: slideOrigin ?? time, to: target)
+                HStack(spacing: 10) {
+                    Text(playbackClock(target, showHours: duration >= 3600))
+                    if !offset.isEmpty {
+                        Text(offset).foregroundStyle(app.palette.light).font(.subheadline.bold())
+                    }
+                }
+                .font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                .padding(.horizontal, 18).frame(height: 44)
+                .background(.black.opacity(0.76), in: Capsule())
+                .overlay(Capsule().strokeBorder(app.palette.light.opacity(0.35)))
+                .allowsHitTesting(false).accessibilityHidden(true)
+            } else if boostOwner != nil {
                 Text("快进  2×").font(.caption.bold()).padding(10).background(.black.opacity(0.65), in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, 62).allowsHitTesting(false)
             } else if !feedback.isEmpty && preview == nil {
@@ -323,7 +342,7 @@ struct Transport: View {
                     .background(.black.opacity(0.62), in: Capsule()).allowsHitTesting(false)
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, full ? 60 : 14)
             }
-            if !controls && !locked && !paused && nearEnd, let next = model.next {
+            if slideTarget == nil && !controls && !locked && !paused && nearEnd, let next = model.next {
                 Button { model.select(next) } label: { Text("下一集").padding(.horizontal, 12).frame(minHeight: 44).glassPanel(12).contentShape(Rectangle()) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, 10).padding(.trailing, 12)
