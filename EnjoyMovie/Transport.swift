@@ -12,6 +12,7 @@ struct AirPlayButton: UIViewRepresentable {
 }
 
 struct Transport: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Session.self) var app
     let model: Playback
     let film: Film
@@ -164,7 +165,10 @@ struct Transport: View {
         }, including: full && !locked ? .all : .subviews)
         .allowsHitTesting(panel == nil)
         .accessibilityHidden(panel != nil)
-        .overlay { if let panel { options(panel).padding(edges) } }
+        .overlay {
+            if let panel { options(panel).padding(edges).transition(.opacity) }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: panel)
         .padding(overhang)
         .foregroundStyle(.white)
         .onChange(of: full) { _, _ in
@@ -438,7 +442,7 @@ struct Transport: View {
                     ScrollView {
                         LazyVStack(spacing: 0) { panelRows(page) }.padding(6)
                     }
-                    .id(page)
+                    .id(page).transition(.opacity)
                     .onAppear {
                         if page == .episodes { reader.scrollTo(model.episode, anchor: .center) }
                     }

@@ -2,6 +2,7 @@ import PhotosUI
 import SwiftUI
 
 struct Settings: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Session.self) var app
     @State private var tab = 0
     @State private var draft: Object = [:]
@@ -61,7 +62,7 @@ struct Settings: View {
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         .padding(.horizontal, 21).padding(.bottom, showPreferencesFooter ? 8 : bottom).padding(.top, 1)
                     }
-                    .id(page).scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
+                    .id(page).transition(.opacity).scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
                     .frame(maxHeight: .infinity)
                     if showPreferencesFooter {
                         preferenceActions.padding(.horizontal, 21).padding(.top, 8).padding(.bottom, bottom)
@@ -84,6 +85,7 @@ struct Settings: View {
             }
         }
         .font(.system(size: 14)).foregroundStyle(.white)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: page)
         .onAppear { draft = app.prefs }
         .onDisappear { app.previewTheme = nil }
         .accessibilityAction(.escape) { close() }

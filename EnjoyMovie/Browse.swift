@@ -391,6 +391,7 @@ struct SearchBarBounds: PreferenceKey {
 }
 
 struct Search: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Session.self) var app
     @Binding var typing: Bool
     @FocusState private var focus: Bool
@@ -450,7 +451,9 @@ struct Search: View {
             Button("取消") {
                 focus = false
                 input = ""
-                app.tab = app.previousTab
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                    app.tab = app.previousTab
+                }
             }.font(.system(size: 14)).foregroundStyle(app.palette.light).frame(width: 45, height: 45)
         }.padding(.leading, 17).padding(.trailing, 12).frame(height: 48)
             .glassPanel(26, interactive: false, tint: app.palette.accent.opacity(0.12))

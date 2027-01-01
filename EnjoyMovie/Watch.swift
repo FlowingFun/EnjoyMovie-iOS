@@ -666,6 +666,7 @@ struct Watch: View {
             }
         }
     }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var cinema = false
     @State private var visible = true
     @State private var related = [Film]()
@@ -684,7 +685,8 @@ struct Watch: View {
         }
         let rotate = restorePortrait && scene?.interfaceOrientation.isLandscape == !enabled
         var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
+        transaction.disablesAnimations = rotate || reduceMotion
+        if !transaction.disablesAnimations { transaction.animation = .easeOut(duration: 0.2) }
         withTransaction(transaction) {
             visible = true
             if rotate { rotatingToLandscape = enabled }
@@ -826,10 +828,10 @@ struct Watch: View {
                 .overlay(alignment: .topLeading) {
                     if !model.error.isEmpty {
                         Button {
-                            if full { switchMode(false) } else { app.playing = nil }
+                            if full { switchMode(false) } else if cinema { cinema = false } else { app.playing = nil }
                         } label: {
                             Image(systemName: "chevron.left").frame(width: 48, height: 48).contentShape(Rectangle())
-                        }
+                        }.accessibilityLabel("返回")
                     }
                 }
                 if !full { info }
@@ -854,6 +856,7 @@ struct Watch: View {
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             finishRotation(target)
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: cinema)
         .statusBarHidden(full)
         .persistentSystemOverlays(full ? .hidden : .automatic)
         .offset(x: offset)

@@ -17,6 +17,9 @@ struct Cinema: View {
     @State private var full = false
     @State private var visited = Set<Int>()
     @State private var scrollRequests = Array(repeating: 0, count: 6)
+    private var pop: AnyTransition {
+        .asymmetric(insertion: .identity, removal: .move(edge: .trailing).combined(with: .opacity))
+    }
     private let tabs = ["首页", "电影", "剧集", "我的收藏", "历史", "搜索"]
     private let icons = ["house", "movieclapper", "tv", "heart", "clock.arrow.circlepath", "magnifyingglass"]
     var body: some View {
@@ -41,13 +44,14 @@ struct Cinema: View {
                 }
                 if let film = app.details {
                     FilmInfo(film: film, top: geo.safeAreaInsets.top).id(film.id)
+                        .transition(pop).zIndex(1)
                         .allowsHitTesting(app.playing == nil).accessibilityHidden(app.playing != nil)
-                    if app.playing == nil { AccountButton() }
+                    if app.playing == nil { AccountButton().zIndex(1.5) }
                 } else if app.playing == nil && (wide || app.tab == 5) {
                     AccountButton(search: app.tab == 5)
                 }
                 if let current = app.playing {
-                    Watch(film: current, full: $full).id(current.id).onDisappear { full = false }
+                    Watch(film: current, full: $full).id(current.id).transition(pop).zIndex(2).onDisappear { full = false }
                 }
                 if !full && (!typing || app.tab != 5) && !(wide && app.playing != nil) {
                     if !wide {
@@ -58,13 +62,16 @@ struct Cinema: View {
                         )
                         .frame(height: 100 + geo.safeAreaInsets.bottom)
                         .frame(maxHeight: .infinity, alignment: .bottom)
-                        .ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true)
+                        .ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true).zIndex(3)
                     }
-                    navigation(wide, geo.size.width)
+                    navigation(wide, geo.size.width).zIndex(4)
                         .padding(.top, wide ? 10 : 0).padding(.bottom, wide ? 0 : 5)
                         .frame(maxHeight: .infinity, alignment: wide ? .top : .bottom)
                 }
-            }.environment(\.cinemaWidth, geo.size.width)
+            }
+            .animation(reduceMotion || app.playing != nil ? nil : .easeOut(duration: 0.22), value: app.playing == nil)
+            .animation(reduceMotion || app.details != nil ? nil : .easeOut(duration: 0.22), value: app.details == nil)
+            .environment(\.cinemaWidth, geo.size.width)
         }
         .allowsHitTesting(!app.settings).accessibilityHidden(app.settings)
         .onChange(of: app.tab, initial: true) { _, index in

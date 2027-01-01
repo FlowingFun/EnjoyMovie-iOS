@@ -49,6 +49,7 @@ import SwiftUI
 }
 
 struct Login: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Session.self) var app
     @State private var mode = "login"
     @State private var username = ""
@@ -85,7 +86,9 @@ struct Login: View {
                 }.frame(minHeight: geo.size.height, alignment: .bottom)
             }.scrollClipDisabled().scrollDismissesKeyboard(.interactively)
                 .environment(\.cinemaWidth, geo.size.width)
-        }.background { CinemaLight() }.onAppear {
+        }.background { CinemaLight() }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: mode)
+        .onAppear {
             address = app.address
             configure = app.address.isEmpty
         }
