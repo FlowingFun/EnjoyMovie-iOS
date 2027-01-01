@@ -152,6 +152,19 @@ import Foundation
         let catalog = Catalog(["picks": [film.data]])
         precondition(catalog.lookup(film).year == "2024")
         var library = Catalog()
+        let relatedCatalog = Catalog(["picks": [
+            ["name": "甲", "kind": "电影"], ["name": "乙", "kind": "剧集"]
+        ]])
+        for subkind in ["动作片", "喜剧片", "科幻片", "剧情片"] {
+            let rows = relatedCatalog.related(Film(["name": "新片", "kind": subkind]))
+            precondition(rows.first?.name == "甲" && rows.allSatisfy { $0.category == "电影" })
+        }
+        precondition(relatedCatalog.related(Film(["name": "新剧", "kind": "国产剧"])).first?.name == "乙")
+        for subkind in ["综艺", "动漫", "", "动作片"] {
+            let rows = relatedCatalog.related(Film(["name": "甲", "kind": subkind]))
+            precondition(!rows.isEmpty && rows.count <= 12 && !rows.contains { $0.name == "甲" })
+            precondition(Set(rows.map(\.routeKey)).count == rows.count)
+        }
         let previous = library.revision
         let domestic = Film(["name": "国产片单", "kind": "剧集", "country": "中国大陆"])
         let doc = Film(["name": "纪实", "kind": "电影", "genre": "记录片"])

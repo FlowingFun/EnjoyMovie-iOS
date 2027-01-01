@@ -183,10 +183,25 @@ struct Catalog {
     }
     func lookup(_ film: Film) -> Film { index[film.id].map { all[$0] } ?? film }
     func related(_ film: Film) -> [Film] {
-        var list = suggested([film], kind: film.kind)
-        let used = Set(list.map(\.id))
-        list += Film.classics.filter { $0.kind == film.kind && $0.id != film.id && !used.contains($0.id) }
-        return Array(list.prefix(12))
+        // Provider labels such as 动作片 and 国产剧 are narrower than shelf categories.
+        let category = film.category
+        var used: Set<TitleKey> = [film.routeKey]
+        var list = [Film]()
+        func append(_ candidates: [Film]) {
+            for candidate in candidates {
+                if list.count == 12 { return }
+                let key = candidate.routeKey
+                if let alias = aliases[film.routeKey], aliases[key] == alias { continue }
+                if used.insert(key).inserted { list.append(candidate) }
+            }
+        }
+        append(suggested([film], kind: category))
+        append(Film.classics.filter { $0.category == category })
+        if list.isEmpty {
+            append(suggested([film]))
+            append(Film.classics)
+        }
+        return list
     }
     func suggested(_ seeds: [Film], kind: String? = nil) -> [Film] {
         let seen = Set(seeds.map(\.id))
@@ -198,7 +213,7 @@ struct Catalog {
         for seed in seeds.prefix(30) {
             for tag in tags(lookup(seed)) { weights[tag, default: 0] += 1 }
         }
-        let pool = picks.filter { !seen.contains($0.id) && (kind == nil ? !$0.backdrop.isEmpty : $0.kind == kind) }
+        let pool = picks.filter { !seen.contains($0.id) && (kind == nil ? !$0.backdrop.isEmpty : $0.category == kind) }
         let ranked = pool.map { film in
             (film, tags(film).reduce(0) { $0 + (weights[$1] ?? 0) })
         }.sorted { a, b in

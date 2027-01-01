@@ -755,8 +755,11 @@ struct Watch: View {
                 VStack(alignment: .leading, spacing: 0) {
                     identity
                     if !model.info.text("description").isEmpty { synopsis }
-                    if model.routes.episodes.count > 1 || film.series {
+                    if !model.routes.episodes.isEmpty {
                         Episodes(model: model, series: film.series)
+                    } else if !model.error.isEmpty {
+                        Text("暂无可用播放内容").font(.subheadline)
+                            .foregroundStyle(.secondary).padding(.top, 20)
                     }
                 }.padding(20).padding(.bottom, 10)
                 Rail(title: "更多推荐", items: related)
@@ -910,7 +913,7 @@ struct Episodes: View {
         let visible = Array(items.dropFirst(first).prefix(expanded ? items.count : 8))
         HStack(spacing: 9) {
             Text(series ? "选集" : editions.isEmpty ? "播放内容" : "选期").font(.system(size: 17, weight: .bold))
-            if let label = routes.groups[model.episode]?.first?.label {
+            if routes.episodes.count > 1, let label = model.active?.label ?? routes.groups[model.episode]?.first?.label {
                 Text(label).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
             }
             Spacer()
@@ -941,9 +944,11 @@ struct Episodes: View {
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: editions.isEmpty ? 72 : 105), spacing: 7)], spacing: 7) {
             ForEach(visible, id: \.self) { ep in
-                let title = routes.issues[ep]?.name ?? routes.groups[ep]?.first?.label ?? String(ep + 1)
+                let activeLabel = ep == model.episode ? model.active?.label : nil
+                let title = routes.issues[ep]?.name ?? activeLabel ?? routes.groups[ep]?.first?.label ?? ""
+                let fallback = series ? "第\(ep + 1)集" : items.count == 1 ? "正片" : String(ep + 1)
                 Button { model.select(ep) } label: {
-                    Text(title.isEmpty ? String(ep + 1) : title)
+                    Text(title.isEmpty ? fallback : title)
                         .lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity, minHeight: 44)
                         .chip(ep == model.episode ? app.palette.light : nil).contentShape(Rectangle())
                 }
