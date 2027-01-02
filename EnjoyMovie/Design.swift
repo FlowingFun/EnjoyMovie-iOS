@@ -466,6 +466,6 @@ struct BrandMark: View {
     @Environment(Session.self) var app
     var body: some View {
         CinemaMark().fill(app.palette.gradient, style: FillStyle(eoFill: true))
-            .accessibilityLabel("Enjoy Movie")
+            .accessibilityLabel("简影")
     }
 }

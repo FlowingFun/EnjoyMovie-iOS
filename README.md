@@ -1,4 +1,4 @@
-# Enjoy Movie · iOS
+# 简影（Enjoy Movie） · iOS
 
 SwiftUI 原生客户端，支持 iOS 17 及以上版本的 iPhone 和 iPad。使用 AVPlayer 播放 HLS，支持全屏、AirPlay、画中画和媒体轨道选择。无需第三方 SDK。
 

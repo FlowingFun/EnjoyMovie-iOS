@@ -16,9 +16,9 @@ import SwiftUI
                         BrandMark().frame(width: 55, height: 51).padding(21)
                             .glassPanel(30, interactive: false, tint: app.palette.accent.opacity(0.24))
                         HStack(spacing: 0) {
-                            Text("ENJOY").foregroundStyle(app.palette.light)
-                            Text("MOVIE").foregroundStyle(app.palette.accent)
-                        }.font(.system(size: 15, weight: .semibold)).tracking(2.6)
+                            Text("简").foregroundStyle(app.palette.light)
+                            Text("影").foregroundStyle(app.palette.accent)
+                        }.font(.system(size: 20, weight: .semibold)).tracking(2.6)
                     }.offset(y: -12)
                 } else if app.api == nil {
                     Login()
@@ -38,7 +38,7 @@ import SwiftUI
                 }
             }
             .alert(
-                "Enjoy Movie", isPresented: Binding(get: { !app.message.isEmpty }, set: { if !$0 { app.message = "" } })
+                "简影", isPresented: Binding(get: { !app.message.isEmpty }, set: { if !$0 { app.message = "" } })
             ) {
                 Button("好") { app.message = "" }
             } message: {
@@ -178,7 +178,7 @@ struct Login: View {
                             .colorMultiply(Color(white: 0.44))
                             .frame(width: 22, height: 20).accessibilityHidden(true)
                     }
-                    Text(mode == "login" ? "登录 Enjoy Movie" : mode == "register" ? "注册并登录" : "保存并登录")
+                    Text(mode == "login" ? "登录简影" : mode == "register" ? "注册并登录" : "保存并登录")
                 }.font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
                     .frame(maxWidth: .infinity, minHeight: 50).pearl()
             }.padding(.top, 15)
